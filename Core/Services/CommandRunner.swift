@@ -14,7 +14,8 @@ public final class CommandRunner: @unchecked Sendable {
 
     public func run(
         executable: String,
-        arguments: [String]
+        arguments: [String],
+        standardInput: Data? = nil
     ) async throws -> CommandResult {
         try Task.checkCancellation()
 
@@ -24,8 +25,10 @@ public final class CommandRunner: @unchecked Sendable {
                     let process = Process()
                     let stdoutPipe = Pipe()
                     let stderrPipe = Pipe()
+                    let stdinPipe = standardInput == nil ? nil : Pipe()
                     process.executableURL = URL(fileURLWithPath: executable)
                     process.arguments = arguments
+                    process.standardInput = stdinPipe
                     process.standardOutput = stdoutPipe
                     process.standardError = stderrPipe
 
@@ -39,6 +42,15 @@ public final class CommandRunner: @unchecked Sendable {
                         self.clear(process)
                         continuation.resume(throwing: error)
                         return
+                    }
+
+                    if let stdinPipe {
+                        if let standardInput {
+                            try? stdinPipe.fileHandleForWriting.write(
+                                contentsOf: standardInput
+                            )
+                        }
+                        try? stdinPipe.fileHandleForWriting.close()
                     }
 
                     process.waitUntilExit()

@@ -1,6 +1,11 @@
 import Foundation
 import Observation
 
+public enum PortActivity: Equatable, Sendable {
+    case scan
+    case serviceAuth
+}
+
 @MainActor
 @Observable
 public final class NetProbeModel {
@@ -11,9 +16,16 @@ public final class NetProbeModel {
     public var portMode: PortScanMode = .common
     public var portSpec = "22,80,443"
     public var transport: TransportProtocol = .tcp
+    public var serviceAuthService: AuthenticatedService = .smtp
+    public var serviceAuthPort = Int(AuthenticatedService.smtp.defaultPort)
+    public var serviceAuthSecurity: ServiceSecurityPolicy = .automatic
+    public var serviceAuthUsername = ""
+    public var serviceAuthPassword = ""
+    public var serviceAuthClearsPassword = true
 
     public private(set) var isRunning = false
     public private(set) var activeTool: DiagnosticTool?
+    public private(set) var portActivity: PortActivity?
     public private(set) var interactionError: String?
 
     public private(set) var pingResult: PingResult?
@@ -25,6 +37,8 @@ public final class NetProbeModel {
     public private(set) var lastPortMode: PortScanMode?
     public private(set) var lastPortHost: String?
     public private(set) var portError: String?
+    public private(set) var serviceAuthResult: ServiceAuthResult?
+    public private(set) var serviceAuthError: String?
 
     public private(set) var routeHops: [RouteHop] = []
     public private(set) var defaultRoute: DefaultRoute?
@@ -47,9 +61,29 @@ public final class NetProbeModel {
         }
     }
 
+    public func startServiceAuth() {
+        runTask?.cancel()
+        runTask = Task { [weak self] in
+            await self?.runServiceAuth()
+        }
+    }
+
     public func cancel() {
         runTask?.cancel()
         runTask = nil
+    }
+
+    public func selectAuthenticatedService(_ service: AuthenticatedService) {
+        serviceAuthService = service
+        serviceAuthPort = Int(service.defaultPort)
+        serviceAuthSecurity = .automatic
+        serviceAuthPassword = ""
+        serviceAuthResult = nil
+        serviceAuthError = nil
+    }
+
+    public func clearServiceAuthPassword() {
+        serviceAuthPassword = ""
     }
 
     public func runSelected() async {
@@ -146,6 +180,7 @@ public final class NetProbeModel {
 
         isRunning = true
         activeTool = .ports
+        portActivity = .scan
         portError = nil
         portResults = []
         portProgress = 0
@@ -155,6 +190,7 @@ public final class NetProbeModel {
         defer {
             isRunning = false
             activeTool = nil
+            portActivity = nil
         }
 
         do {
@@ -178,6 +214,59 @@ public final class NetProbeModel {
             return
         } catch {
             portError = error.localizedDescription
+        }
+    }
+
+    public func runServiceAuth() async {
+        guard !isRunning else {
+            return
+        }
+        guard let host = normalizedHost else {
+            serviceAuthError = "请输入有效的主机名或 IP 地址，且不能以“-”开头。"
+            return
+        }
+        guard (1...65_535).contains(serviceAuthPort) else {
+            serviceAuthError = "端口必须在 1–65535 之间。"
+            return
+        }
+        guard !serviceAuthUsername.isEmpty else {
+            serviceAuthError = "请输入用户名或 Bind DN。"
+            return
+        }
+        guard !serviceAuthPassword.isEmpty else {
+            serviceAuthError = "请输入密码。"
+            return
+        }
+
+        isRunning = true
+        activeTool = .ports
+        portActivity = .serviceAuth
+        serviceAuthError = nil
+        serviceAuthResult = nil
+        defer {
+            isRunning = false
+            activeTool = nil
+            portActivity = nil
+            if serviceAuthClearsPassword {
+                serviceAuthPassword = ""
+            }
+        }
+
+        do {
+            serviceAuthResult = try await client.serviceAuth(
+                ServiceAuthRequest(
+                    host: host,
+                    port: UInt16(serviceAuthPort),
+                    service: serviceAuthService,
+                    security: serviceAuthSecurity,
+                    username: serviceAuthUsername,
+                    password: serviceAuthPassword
+                )
+            )
+        } catch is CancellationError {
+            return
+        } catch {
+            serviceAuthError = error.localizedDescription
         }
     }
 

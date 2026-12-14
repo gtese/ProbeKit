@@ -99,6 +99,182 @@ func openLoopbackListener() -> (descriptor: Int32, port: UInt16)? {
     return (descriptor, port)
 }
 
+func openMockServer(
+    _ handler: @escaping @Sendable (Int32) -> Void
+) -> UInt16? {
+    let descriptor = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+    guard descriptor >= 0 else {
+        return nil
+    }
+
+    var reuse: Int32 = 1
+    setsockopt(
+        descriptor,
+        SOL_SOCKET,
+        SO_REUSEADDR,
+        &reuse,
+        socklen_t(MemoryLayout<Int32>.size)
+    )
+
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_port = 0
+    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr)
+
+    let bindResult = withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            Darwin.bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        }
+    }
+    guard bindResult == 0, Darwin.listen(descriptor, 4) == 0 else {
+        close(descriptor)
+        return nil
+    }
+
+    var boundAddress = sockaddr_in()
+    var boundLength = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let nameResult = withUnsafeMutablePointer(to: &boundAddress) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            getsockname(descriptor, $0, &boundLength)
+        }
+    }
+    guard nameResult == 0 else {
+        close(descriptor)
+        return nil
+    }
+
+    let port = UInt16(bigEndian: boundAddress.sin_port)
+    DispatchQueue.global().async {
+        let client = Darwin.accept(descriptor, nil, nil)
+        if client >= 0 {
+            handler(client)
+            close(client)
+        }
+        close(descriptor)
+    }
+    return port
+}
+
+func mockWrite(_ descriptor: Int32, _ text: String) {
+    mockWrite(descriptor, Array(text.utf8))
+}
+
+func mockWrite(_ descriptor: Int32, _ bytes: [UInt8]) {
+    var bytes = bytes
+    bytes.withUnsafeMutableBytes { buffer in
+        var offset = 0
+        while offset < buffer.count {
+            let written = Darwin.write(
+                descriptor,
+                buffer.baseAddress?.advanced(by: offset),
+                buffer.count - offset
+            )
+            guard written > 0 else {
+                return
+            }
+            offset += written
+        }
+    }
+}
+
+func mockReadLine(_ descriptor: Int32) -> String {
+    var bytes: [UInt8] = []
+    while bytes.count < 65_536 {
+        var byte: UInt8 = 0
+        let count = Darwin.read(descriptor, &byte, 1)
+        guard count == 1 else {
+            break
+        }
+        if byte == 10 {
+            break
+        }
+        if byte != 13 {
+            bytes.append(byte)
+        }
+    }
+    return String(decoding: bytes, as: UTF8.self)
+}
+
+func mockSMTP(
+    descriptor: Int32,
+    rejectsCredentials: Bool
+) {
+    mockWrite(descriptor, "220 localhost NetProbe test SMTP\r\n")
+    while true {
+        let line = mockReadLine(descriptor)
+        guard !line.isEmpty else {
+            return
+        }
+        let command = line.uppercased()
+        if command.hasPrefix("EHLO") || command.hasPrefix("HELO") {
+            mockWrite(
+                descriptor,
+                "250-localhost\r\n250-AUTH PLAIN LOGIN\r\n250 OK\r\n"
+            )
+        } else if command.hasPrefix("AUTH LOGIN") {
+            if command == "AUTH LOGIN" {
+                mockWrite(descriptor, "334 VXNlcm5hbWU6\r\n")
+                _ = mockReadLine(descriptor)
+            }
+            mockWrite(descriptor, "334 UGFzc3dvcmQ6\r\n")
+            _ = mockReadLine(descriptor)
+            if rejectsCredentials {
+                mockWrite(descriptor, "535 5.7.8 Authentication credentials invalid\r\n")
+            } else {
+                mockWrite(descriptor, "235 2.7.0 Authentication successful\r\n")
+            }
+        } else if command.hasPrefix("AUTH PLAIN") {
+            if command == "AUTH PLAIN" {
+                mockWrite(descriptor, "334 \r\n")
+                _ = mockReadLine(descriptor)
+            }
+            if rejectsCredentials {
+                mockWrite(descriptor, "535 5.7.8 Authentication credentials invalid\r\n")
+            } else {
+                mockWrite(descriptor, "235 2.7.0 Authentication successful\r\n")
+            }
+        } else if command.hasPrefix("NOOP") {
+            mockWrite(descriptor, "250 2.0.0 OK\r\n")
+        } else if command.hasPrefix("QUIT") {
+            mockWrite(descriptor, "221 2.0.0 Bye\r\n")
+            return
+        } else {
+            mockWrite(descriptor, "250 2.0.0 OK\r\n")
+        }
+    }
+}
+
+func mockFTP(
+    descriptor: Int32,
+    rejectsCredentials: Bool
+) {
+    mockWrite(descriptor, "220 localhost NetProbe test FTP\r\n")
+    while true {
+        let line = mockReadLine(descriptor)
+        guard !line.isEmpty else {
+            return
+        }
+        let command = line.uppercased()
+        if command.hasPrefix("USER ") {
+            mockWrite(descriptor, "331 Password required\r\n")
+        } else if command.hasPrefix("PASS ") {
+            if rejectsCredentials {
+                mockWrite(descriptor, "530 Login incorrect\r\n")
+            } else {
+                mockWrite(descriptor, "230 Login successful\r\n")
+            }
+        } else if command.hasPrefix("PWD") {
+            mockWrite(descriptor, "257 \"/\" is current directory\r\n")
+        } else if command.hasPrefix("QUIT") {
+            mockWrite(descriptor, "221 Bye\r\n")
+            return
+        } else {
+            mockWrite(descriptor, "200 OK\r\n")
+        }
+    }
+}
+
 run("Ping parser: samples, timeout, and statistics") {
     let output = """
     PING 1.1.1.1 (1.1.1.1): 56 data bytes
@@ -210,6 +386,40 @@ run("UDP outcomes distinguish response, unreachable, and silence") {
     expect(UDPProbeOutcome.response.isConclusive, "response is conclusive")
 }
 
+run("Service authentication: TLS policy and exit classification") {
+    expect(
+        ServiceSecurityPolicy.automatic
+            .resolved(service: .smtp, port: 465) == .implicitTLS,
+        "SMTP 465 uses implicit TLS"
+    )
+    expect(
+        ServiceSecurityPolicy.automatic
+            .resolved(service: .smtp, port: 587) == .startTLS,
+        "SMTP 587 requires STARTTLS"
+    )
+    expect(
+        ServiceSecurityPolicy.none
+            .resolved(service: .ldap, port: 389) == .none,
+        "explicit plaintext policy retained"
+    )
+    expect(
+        ServiceSecurityPolicy.automatic
+            .resolved(service: .ldap, port: 389) == .none,
+        "LDAP 389 defaults to plain bind"
+    )
+    expect(
+        ServiceSecurityPolicy.automatic
+            .resolved(service: .ldap, port: 636) == .implicitTLS,
+        "LDAP 636 defaults to LDAPS"
+    )
+    expect(ServiceAuthProbeService.outcome(forExitStatus: 0) == .authenticated, "success")
+    expect(ServiceAuthProbeService.outcome(forExitStatus: 67) == .rejected, "login denied")
+    expect(ServiceAuthProbeService.outcome(forExitStatus: 38) == .rejected, "LDAP bind denied")
+    expect(ServiceAuthProbeService.outcome(forExitStatus: 90) == .tlsFailure, "TLS pin mismatch")
+    expect(ServiceAuthProbeService.outcome(forExitStatus: 28) == .timeout, "timeout")
+    expect(ServiceAuthProbeService.outcome(forExitStatus: 60) == .tlsFailure, "certificate")
+}
+
 await runAsync("Model: ping result updates after a successful run") {
     let fake = DiagnosticsClient(
         ping: { host, count, _ in
@@ -317,6 +527,39 @@ await runAsync("Model: exhaustive scan lists only detected ports") {
     expect(model.lastPortMode == .all, "mode recorded for result presentation")
 }
 
+await runAsync("Model: service authentication result and password clearing") {
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in PingResult(samples: [], summary: nil) },
+        ports: { _, _, _, _ in [] },
+        route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
+        interfaces: { [] },
+        serviceAuth: { request in
+            ServiceAuthResult(
+                service: request.service,
+                host: request.host,
+                port: request.port,
+                security: .startTLS,
+                outcome: .authenticated,
+                detail: "accepted",
+                durationMilliseconds: 1
+            )
+        }
+    )
+    let model = NetProbeModel(client: fake)
+    model.targetHost = "127.0.0.1"
+    model.serviceAuthService = .smtp
+    model.serviceAuthPort = 587
+    model.serviceAuthUsername = "demo@example.com"
+    model.serviceAuthPassword = "temporary-password"
+    model.serviceAuthClearsPassword = true
+
+    await model.runServiceAuth()
+
+    expect(model.serviceAuthResult?.outcome == .authenticated, "authenticated result")
+    expect(model.serviceAuthPassword.isEmpty, "password cleared after test")
+    expect(model.serviceAuthResult?.detail.contains("temporary-password") == false, "password not retained")
+}
+
 await runAsync("Model: switching tools retains completed results") {
     let route = RouteSnapshot(
         hops: [RouteHop(number: 1, addresses: ["127.0.0.1"], rtts: [0.1], isTimeout: false)],
@@ -390,6 +633,55 @@ await runAsync("Live integration: UDP closed-port classification") {
             || outcome == UDPProbeOutcome.noResponse.title,
         "UDP result must stay semantically honest"
     )
+}
+
+await runAsync("Live integration: SMTP login accepted") {
+    guard let port = openMockServer({
+        mockSMTP(descriptor: $0, rejectsCredentials: false)
+    }) else {
+        expect(false, "could not start mock SMTP server")
+        return
+    }
+    let service = ServiceAuthProbeService()
+    let result = try? await service.probe(
+        ServiceAuthRequest(
+            host: "127.0.0.1",
+            port: port,
+            service: .smtp,
+            security: .none,
+            username: "demo@example.com",
+            password: "fixture-password"
+        )
+    )
+
+    expect(
+        result?.outcome == .authenticated,
+        "SMTP authentication accepted: \(result?.detail ?? "no result")"
+    )
+    expect(result?.detail.contains("fixture-password") == false, "password omitted from result")
+}
+
+await runAsync("Live integration: FTP login rejected") {
+    guard let port = openMockServer({
+        mockFTP(descriptor: $0, rejectsCredentials: true)
+    }) else {
+        expect(false, "could not start mock FTP server")
+        return
+    }
+    let service = ServiceAuthProbeService()
+    let result = try? await service.probe(
+        ServiceAuthRequest(
+            host: "127.0.0.1",
+            port: port,
+            service: .ftp,
+            security: .none,
+            username: "demo",
+            password: "wrong-fixture-password"
+        )
+    )
+
+    expect(result?.outcome == .rejected, "FTP rejection classified")
+    expect(result?.detail.contains("wrong-fixture-password") == false, "password omitted from rejection")
 }
 
 await runAsync("Live integration: default route and interfaces") {

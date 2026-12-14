@@ -17,16 +17,16 @@ NetProbe 是一个原生 macOS 网络诊断工作台，用来回答几个常见�
 Ping 主界面集中展示平均延迟、丢包率、延迟范围、抖动、延迟曲线和逐包 TTL。
 
 <p align="center">
-  <img src="docs/images/netprobe-ports.png" alt="NetProbe 端口界面，显示常见、服务、1–1024、全端口和自定义预设" width="100%">
+  <img src="docs/images/netprobe-ports.png" alt="NetProbe 端口界面，显示端口预设、FTP/SMTP/LDAP/IMAP/POP3 登录认证检测和探测结果" width="100%">
 </p>
 
-端口页面提供常见、服务、1–1024、全端口和自定义探测选项，结果按协议语义显示开放、拒绝、超时或无响应。
+端口页面提供常见、服务、1–1024、全端口和自定义探测选项，并可对 FTP、SMTP、LDAP、IMAP、POP3 执行真实凭据验证。
 
 ## 下载 App
 
 - 最新安装包：[GitHub Releases](https://github.com/gtese/netprobe/releases/latest)
-- 当前版本：`0.1.0`，macOS 14 及以上，Apple Silicon（arm64）。
-- 下载 `NetProbe-0.1.0-macOS-arm64.zip`，解压后将 `NetProbe.app` 移到“应用程序”文件夹。
+- 当前版本：`0.2.0`，macOS 14 及以上，Apple Silicon（arm64）。
+- 下载 `NetProbe-0.2.0-macOS-arm64.zip`，解压后将 `NetProbe.app` 移到“应用程序”文件夹。
 - 当前构建使用本地 ad-hoc 签名，未经过 Apple 公证。首次启动若被系统拦截，请在 Finder 中右键应用并选择“打开”。
 
 ## 功能
@@ -45,6 +45,17 @@ Ping 主界面集中展示平均延迟、丢包率、延迟范围、抖动、延
 - 1–1024 扫描全部知名端口；全端口扫描 1–65535，并只保留检测到的端口。
 - 全端口扫描使用 128 并发与流式结果；1–1024 使用 64 并发。
 - 自定义模式支持逗号列表和端口范围，例如 `22,80,443,8000-8010`，单次最多 256 个。
+
+### 登录认证检测
+
+- 支持 FTP、SMTP、LDAP、IMAP 和 POP3 的实际凭据验证。
+- 可按服务自动选择 STARTTLS、隐式 TLS 或不加密连接，并验证服务器证书。
+- 支持 SMTP AUTH、FTP USER/PASS、LDAP BIND、IMAP LOGIN 与 POP3 USER/PASS。
+- 区分认证成功、凭据被拒绝、连接失败、超时和 TLS 证书错误。
+- 用户名与密码只保存在当前运行内存中；密码默认在每次检测后立即清除。
+- 凭据通过标准输入传给 macOS 自带协议客户端，不进入命令行参数、磁盘文件或应用日志。
+
+macOS 自带 LDAP 客户端不提供 STARTTLS 升级。LDAP 默认验证 `389` 明文绑定；需要加密时请使用 `LDAPS 636`。未加密连接会显示风险提示。
 
 ### 路由
 
@@ -103,12 +114,14 @@ UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关�
 ./script/test.sh
 ```
 
-测试由 `NetProbeTestRunner` 直接执行并返回非零退出码，不依赖 Xcode 或 Swift Testing 宏插件。当前包含 17 项测试：
+测试由 `NetProbeTestRunner` 直接执行并返回非零退出码，不依赖 Xcode 或 Swift Testing 宏插件。当前包含 21 项测试：
 
 - Ping、Traceroute、默认路由输出解析。
 - 端口表达式去重、范围与边界校验。
 - 常见、服务、1–1024 与全端口预设及全端口结果过滤。
 - UDP 结果语义与不可确认状态。
+- SMTP 与 FTP 的本地认证成功、拒绝流程。
+- 服务认证的 TLS 策略、错误分类、结果脱敏与密码清除。
 - 模型运行、错误校验和结果保留。
 - 真实 `127.0.0.1` Ping。
 - 真实 TCP 开放端口与拒绝端口。
@@ -122,6 +135,8 @@ UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关�
 - 自定义端口最多 256 个；全端口扫描耗时取决于目标网络、丢包和过滤规则。
 - 全端口 TCP 只列出握手成功的端口，被过滤的开放端口无法确认。
 - UDP 无响应时无法据此判断端口是否开放。
+- LDAP STARTTLS 不受 macOS 自带 LDAP 客户端支持，请使用 LDAP 389 或 LDAPS 636。
+- 登录认证使用 macOS 自带 `/usr/bin/curl` 的 FTP、SMTP、LDAP、IMAP 与 POP3 协议实现。
 - 当前使用 ad-hoc 本地签名，不提供 Apple 公证安装包或 App Store 分发。
 - 没有遥测或云同步；目标地址只发送给用户主动探测的主机。
 

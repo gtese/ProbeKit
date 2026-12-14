@@ -10,12 +10,14 @@ public struct DiagnosticsClient: Sendable {
         Double,
         Int
     ) -> AsyncThrowingStream<PortProbeResult, Error>
+    public typealias ServiceAuthAction = @Sendable (ServiceAuthRequest) async throws -> ServiceAuthResult
     public typealias RouteAction = @Sendable (String) async throws -> RouteSnapshot
     public typealias InterfaceAction = @Sendable () async -> [NetworkInterfaceInfo]
 
     public let ping: PingAction
     public let ports: PortAction
     public let portStream: PortStreamAction
+    public let serviceAuth: ServiceAuthAction
     public let route: RouteAction
     public let interfaces: InterfaceAction
 
@@ -24,7 +26,8 @@ public struct DiagnosticsClient: Sendable {
         ports: @escaping PortAction,
         route: @escaping RouteAction,
         interfaces: @escaping InterfaceAction,
-        portStream: PortStreamAction? = nil
+        portStream: PortStreamAction? = nil,
+        serviceAuth: ServiceAuthAction? = nil
     ) {
         self.ping = ping
         self.ports = ports
@@ -57,11 +60,15 @@ public struct DiagnosticsClient: Sendable {
                 }
             }
         }
+        self.serviceAuth = serviceAuth ?? { _ in
+            throw ServiceAuthProbeError.message("服务认证检测尚未配置。")
+        }
     }
 
     public static let live: DiagnosticsClient = {
         let runner = CommandRunner()
         let sockets = SocketProbeService()
+        let serviceAuth = ServiceAuthProbeService(runner: runner)
         return DiagnosticsClient(
             ping: { host, count, interval in
                 try await PingService(runner: runner).run(
@@ -96,6 +103,9 @@ public struct DiagnosticsClient: Sendable {
                     transport: transport,
                     maxConcurrency: concurrency
                 )
+            },
+            serviceAuth: { request in
+                try await serviceAuth.probe(request)
             }
         )
     }()

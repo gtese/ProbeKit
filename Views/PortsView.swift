@@ -9,6 +9,7 @@ struct PortsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 controls
+                serviceAuthCard
                 semanticsNote
 
                 if let error = model.portError {
@@ -18,7 +19,7 @@ struct PortsView: View {
                     ErrorBanner(message: error)
                 }
 
-                if model.isRunning, model.activeTool == .ports {
+                if model.portActivity == .scan {
                     progressCard
                     if !model.portResults.isEmpty {
                         resultSummary
@@ -133,6 +134,292 @@ struct PortsView: View {
         }
         .padding(14)
         .surfaceCard()
+    }
+
+    private var serviceAuthCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 11) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.11))
+                    Image(systemName: "person.badge.key.fill")
+                        .foregroundStyle(Color.accentColor)
+                }
+                .frame(width: 34, height: 34)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("登录认证检测")
+                        .font(.headline)
+                    Text("验证常见服务是否接受指定账号；凭据仅保存在当前运行内存中。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                if model.portActivity == .serviceAuth {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("服务")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Picker(
+                        "服务",
+                        selection: Binding(
+                            get: { model.serviceAuthService },
+                            set: { model.selectAuthenticatedService($0) }
+                        )
+                    ) {
+                        ForEach(AuthenticatedService.allCases) { service in
+                            Text(service.rawValue).tag(service)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("端口")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    TextField(
+                        "端口",
+                        text: Binding(
+                            get: { String(model.serviceAuthPort) },
+                            set: { model.serviceAuthPort = Int($0) ?? 0 }
+                        )
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(width: 78)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("连接安全")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Picker(
+                        "连接安全",
+                        selection: Binding(
+                            get: { model.serviceAuthSecurity },
+                            set: { model.serviceAuthSecurity = $0 }
+                        )
+                    ) {
+                        ForEach(ServiceSecurityPolicy.allCases) { security in
+                            Text(security.title).tag(security)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .frame(width: 142)
+                }
+            }
+
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("用户名 / Bind DN")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    TextField(
+                        model.serviceAuthService.usernamePlaceholder,
+                        text: Binding(
+                            get: { model.serviceAuthUsername },
+                            set: { model.serviceAuthUsername = $0 }
+                        )
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.body, design: .monospaced))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("密码")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        SecureField(
+                            "协议密码",
+                            text: Binding(
+                                get: { model.serviceAuthPassword },
+                                set: { model.serviceAuthPassword = $0 }
+                            )
+                        )
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(.body, design: .monospaced))
+
+                        Button {
+                            model.clearServiceAuthPassword()
+                        } label: {
+                            Image(systemName: "xmark.circle")
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help("清除密码")
+                    }
+                }
+            }
+
+            HStack(alignment: .top, spacing: 9) {
+                Image(systemName: securityIcon)
+                    .foregroundStyle(securityTint)
+                Text(securityExplanation)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Toggle(
+                    "完成后清除密码",
+                    isOn: Binding(
+                        get: { model.serviceAuthClearsPassword },
+                        set: { model.serviceAuthClearsPassword = $0 }
+                    )
+                )
+                .toggleStyle(.checkbox)
+                .font(.caption)
+            }
+            .padding(10)
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(securityTint.opacity(0.08))
+            }
+
+            if let error = model.serviceAuthError {
+                ErrorBanner(message: error)
+            }
+
+            if let result = model.serviceAuthResult {
+                serviceAuthResultView(result)
+            }
+
+            HStack {
+                Text("\(model.serviceAuthService.detail) · 最长等待 15 秒")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                Button {
+                    if model.portActivity == .serviceAuth {
+                        model.cancel()
+                    } else {
+                        model.startServiceAuth()
+                    }
+                } label: {
+                    if model.portActivity == .serviceAuth {
+                        Label("取消验证", systemImage: "stop.fill")
+                    } else {
+                        Label("验证登录", systemImage: "key.horizontal.fill")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(model.portActivity == .serviceAuth ? .orange : .accentColor)
+                .disabled(
+                    model.isRunning
+                        && model.portActivity != .serviceAuth
+                )
+            }
+        }
+        .padding(15)
+        .surfaceCard()
+    }
+
+    private var effectiveServiceSecurity: ServiceSecurityPolicy {
+        model.serviceAuthSecurity.resolved(
+            service: model.serviceAuthService,
+            port: UInt16(clamping: max(model.serviceAuthPort, 0))
+        )
+    }
+
+    private var securityExplanation: String {
+        if model.serviceAuthService == .ldap,
+           effectiveServiceSecurity == .startTLS {
+            return "macOS 自带 LDAP 客户端不支持 STARTTLS。LDAP 389 可选择不加密，安全场景请使用 LDAPS 636。"
+        }
+        return switch effectiveServiceSecurity {
+        case .none:
+            "凭据会通过未加密的协议连接发送。仅在可信网络或测试环境中使用。"
+        case .startTLS:
+            "先建立服务连接，再要求升级到 TLS；证书验证失败时会终止检测。"
+        case .implicitTLS:
+            "从连接开始即使用 TLS，并验证服务器证书。"
+        case .automatic:
+            "自动选择连接安全模式。"
+        }
+    }
+
+    private var securityIcon: String {
+        effectiveServiceSecurity == .none
+            || (model.serviceAuthService == .ldap
+                && effectiveServiceSecurity == .startTLS)
+            ? "exclamationmark.shield.fill"
+            : "lock.shield.fill"
+    }
+
+    private var securityTint: Color {
+        effectiveServiceSecurity == .none
+            || (model.serviceAuthService == .ldap
+                && effectiveServiceSecurity == .startTLS)
+            ? .orange
+            : .green
+    }
+
+    private func serviceAuthResultView(_ result: ServiceAuthResult) -> some View {
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: serviceAuthIcon(result.outcome))
+                .foregroundStyle(serviceAuthColor(result.outcome))
+                .font(.title3)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(result.outcome.title)
+                        .font(.headline)
+                        .foregroundStyle(serviceAuthColor(result.outcome))
+                    Text(result.service.rawValue)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                }
+                Text(result.detail)
+                    .font(.callout)
+                    .textSelection(.enabled)
+                HStack(spacing: 10) {
+                    Text("\(result.host):\(result.port)")
+                    Text(result.security.title)
+                    Text(String(format: "%.0f ms", result.durationMilliseconds))
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(12)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(serviceAuthColor(result.outcome).opacity(0.08))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(serviceAuthColor(result.outcome).opacity(0.22))
+        }
+    }
+
+    private func serviceAuthIcon(_ outcome: ServiceAuthOutcome) -> String {
+        switch outcome {
+        case .authenticated: "checkmark.shield.fill"
+        case .rejected: "xmark.shield.fill"
+        case .unreachable, .timeout: "network.slash"
+        case .tlsFailure: "lock.trianglebadge.exclamationmark.fill"
+        case .failed: "exclamationmark.triangle.fill"
+        }
+    }
+
+    private func serviceAuthColor(_ outcome: ServiceAuthOutcome) -> Color {
+        switch outcome {
+        case .authenticated: .green
+        case .rejected, .tlsFailure: .red
+        case .unreachable, .timeout, .failed: .orange
+        }
     }
 
     private var progressCard: some View {
