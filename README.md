@@ -8,6 +8,20 @@ NetProbe 是一个原生 macOS 网络诊断工作台，用来回答几个常见�
 - 数据包经过哪些路由节点，默认网关是什么？
 - 本机当前有哪些 IPv4/IPv6 接口？
 
+## 界面预览
+
+<p align="center">
+  <img src="docs/images/netprobe-overview.png" alt="NetProbe Ping 主界面，显示延迟、丢包率、抖动和逐包结果" width="100%">
+</p>
+
+Ping 主界面集中展示平均延迟、丢包率、延迟范围、抖动、延迟曲线和逐包 TTL。
+
+<p align="center">
+  <img src="docs/images/netprobe-ports.png" alt="NetProbe 端口界面，显示常见、服务、1–1024、全端口和自定义预设" width="100%">
+</p>
+
+端口页面提供常见、服务、1–1024、全端口和自定义探测选项，结果按协议语义显示开放、拒绝、超时或无响应。
+
 ## 下载 App
 
 - 最新安装包：[GitHub Releases](https://github.com/gtese/netprobe/releases/latest)
