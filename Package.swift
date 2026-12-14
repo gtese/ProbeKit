@@ -6,20 +6,27 @@ let package = Package(
     name: "NetProbe",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "NetProbe", targets: ["NetProbe"])
+        .executable(name: "NetProbe", targets: ["NetProbe"]),
+        .library(name: "NetProbeCore", targets: ["NetProbeCore"]),
+        .executable(name: "NetProbeTestRunner", targets: ["NetProbeTestRunner"])
     ],
     targets: [
+        .target(
+            name: "NetProbeCore",
+            path: "Core"
+        ),
         .executableTarget(
             name: "NetProbe",
+            dependencies: ["NetProbeCore"],
             path: ".",
-            exclude: [".git", ".codex", ".build", "dist", "docs", "script"],
-            sources: ["App", "Models", "Services", "Stores", "Support", "Views"],
+            exclude: [".git", ".codex", ".build", "Core", "dist", "docs", "script", "Tests"],
+            sources: ["App", "Views"],
             linkerSettings: [.linkedFramework("Charts")]
         ),
-        .testTarget(
-            name: "NetProbeTests",
-            dependencies: ["NetProbe"],
-            path: "Tests/NetProbeTests"
+        .executableTarget(
+            name: "NetProbeTestRunner",
+            dependencies: ["NetProbeCore"],
+            path: "Tests/NetProbeTestRunner"
         )
     ]
 )
