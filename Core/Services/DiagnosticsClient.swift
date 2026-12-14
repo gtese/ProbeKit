@@ -1,0 +1,58 @@
+import Foundation
+
+public struct DiagnosticsClient: Sendable {
+    public typealias PingAction = @Sendable (String, Int, Double) async throws -> PingResult
+    public typealias PortAction = @Sendable (String, [UInt16], TransportProtocol, Double) async throws -> [PortProbeResult]
+    public typealias RouteAction = @Sendable (String) async throws -> RouteSnapshot
+    public typealias InterfaceAction = @Sendable () async -> [NetworkInterfaceInfo]
+
+    public let ping: PingAction
+    public let ports: PortAction
+    public let route: RouteAction
+    public let interfaces: InterfaceAction
+
+    public init(
+        ping: @escaping PingAction,
+        ports: @escaping PortAction,
+        route: @escaping RouteAction,
+        interfaces: @escaping InterfaceAction
+    ) {
+        self.ping = ping
+        self.ports = ports
+        self.route = route
+        self.interfaces = interfaces
+    }
+
+    public static let live: DiagnosticsClient = {
+        let runner = CommandRunner()
+        let sockets = SocketProbeService()
+        return DiagnosticsClient(
+            ping: { host, count, interval in
+                try await PingService(runner: runner).run(
+                    host: host,
+                    count: count,
+                    interval: interval
+                )
+            },
+            ports: { host, ports, transport, timeout in
+                let service = SocketProbeService(timeoutSeconds: timeout)
+                return await service.probe(
+                    host: host,
+                    ports: ports,
+                    transport: transport
+                )
+            },
+            route: { host in
+                async let hops = TracerouteService(runner: runner).run(host: host)
+                async let defaultRoute = DefaultRouteService(runner: runner).current()
+                return try await RouteSnapshot(
+                    hops: hops,
+                    defaultRoute: defaultRoute
+                )
+            },
+            interfaces: {
+                InterfaceService.snapshot()
+            }
+        )
+    }()
+}

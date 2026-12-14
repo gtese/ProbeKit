@@ -29,6 +29,21 @@ func run(_ name: String, _ body: () -> Void) {
     }
 }
 
+@MainActor
+func runAsync(
+    _ name: String,
+    _ body: @escaping @MainActor () async -> Void
+) async {
+    let before = failedTests.count
+    await body()
+    if failedTests.count == before {
+        passedTests += 1
+        print("PASS  \(name)")
+    } else {
+        print("FAIL  \(name)")
+    }
+}
+
 run("Ping parser: samples, timeout, and statistics") {
     let output = """
     PING 1.1.1.1 (1.1.1.1): 56 data bytes
@@ -117,6 +132,91 @@ run("UDP outcomes distinguish response, unreachable, and silence") {
     expect(UDPProbeOutcome.noResponse.title == "无响应 / 无法确认", "silent title")
     expect(UDPProbeOutcome.noResponse.isConclusive == false, "silence is inconclusive")
     expect(UDPProbeOutcome.response.isConclusive, "response is conclusive")
+}
+
+await runAsync("Model: ping result updates after a successful run") {
+    let fake = DiagnosticsClient(
+        ping: { host, count, _ in
+            PingResult(
+                samples: [
+                    PingSample(sequence: 0, bytes: 64, ttl: 64, milliseconds: 0.1)
+                ],
+                summary: PingSummary(
+                    transmitted: count,
+                    received: 1,
+                    lossPercent: 0,
+                    minimum: 0.1,
+                    average: 0.1,
+                    maximum: 0.1,
+                    standardDeviation: 0
+                )
+            )
+        },
+        ports: { _, _, _, _ in [] },
+        route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
+        interfaces: { [] }
+    )
+    let model = NetProbeModel(client: fake)
+    model.targetHost = "127.0.0.1"
+
+    await model.runSelected()
+
+    expect(model.pingResult?.summary?.received == 1, "ping result")
+    expect(model.isRunning == false, "run finished")
+    expect(model.interactionError == nil, "no interaction error")
+}
+
+await runAsync("Model: invalid host is rejected before starting") {
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in throw ProbeError.message("must not run") },
+        ports: { _, _, _, _ in [] },
+        route: { _ in throw ProbeError.message("must not run") },
+        interfaces: { [] }
+    )
+    let model = NetProbeModel(client: fake)
+    model.targetHost = "   "
+
+    await model.runSelected()
+
+    expect(model.interactionError != nil, "validation error")
+    expect(model.isRunning == false, "not running")
+}
+
+await runAsync("Model: invalid port expression stops before probing") {
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in throw ProbeError.message("must not run") },
+        ports: { _, _, _, _ in throw ProbeError.message("must not run") },
+        route: { _ in throw ProbeError.message("must not run") },
+        interfaces: { [] }
+    )
+    let model = NetProbeModel(client: fake)
+    model.selectedTool = .ports
+    model.portSpec = "80-70"
+
+    await model.runSelected()
+
+    expect(model.interactionError?.contains("起点大于终点") == true, "range error")
+    expect(model.isRunning == false, "not running")
+}
+
+await runAsync("Model: switching tools retains completed results") {
+    let route = RouteSnapshot(
+        hops: [RouteHop(number: 1, addresses: ["127.0.0.1"], rtts: [0.1], isTimeout: false)],
+        defaultRoute: nil
+    )
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in PingResult(samples: [], summary: nil) },
+        ports: { _, _, _, _ in [] },
+        route: { _ in route },
+        interfaces: { [] }
+    )
+    let model = NetProbeModel(client: fake)
+    model.selectedTool = .route
+    await model.runSelected()
+
+    model.selectedTool = .ports
+
+    expect(model.routeHops.count == 1, "route result retained")
 }
 
 if !failedTests.isEmpty {
