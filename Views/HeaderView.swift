@@ -1,0 +1,83 @@
+import AppKit
+import NetProbeCore
+import SwiftUI
+
+struct HeaderView: View {
+    let model: NetProbeModel
+
+    var body: some View {
+        HStack(spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.12))
+                Image(systemName: model.selectedTool.systemImage)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+            .frame(width: 46, height: 46)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.selectedTool.title)
+                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                Text(model.selectedTool.subtitle)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            if model.selectedTool != .interfaces {
+                HStack(spacing: 8) {
+                    Image(systemName: "globe")
+                        .foregroundStyle(.secondary)
+                    TextField(
+                        "域名或 IP",
+                        text: Binding(
+                            get: { model.targetHost },
+                            set: { model.targetHost = $0 }
+                        )
+                    )
+                    .textFieldStyle(.plain)
+                    .font(.system(.body, design: .monospaced))
+                    .onSubmit {
+                        model.startSelected()
+                    }
+                }
+                .padding(.horizontal, 11)
+                .frame(width: 270, height: 34)
+                .background {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color(nsColor: .controlBackgroundColor))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.1))
+                }
+            }
+
+            Button {
+                if model.isRunning {
+                    model.cancel()
+                } else {
+                    model.startSelected()
+                }
+            } label: {
+                HStack(spacing: 7) {
+                    if model.isRunning {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "play.fill")
+                    }
+                    Text(model.isRunning ? "取消" : "开始探测")
+                }
+                .frame(minWidth: 86)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(model.isRunning ? .orange : .accentColor)
+            .keyboardShortcut(.return, modifiers: [.command])
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+    }
+}

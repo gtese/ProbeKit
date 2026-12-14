@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import NetProbeCore
 
@@ -42,6 +43,60 @@ func runAsync(
     } else {
         print("FAIL  \(name)")
     }
+}
+
+func openLoopbackListener() -> (descriptor: Int32, port: UInt16)? {
+    let descriptor = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+    guard descriptor >= 0 else {
+        return nil
+    }
+
+    var reuse: Int32 = 1
+    setsockopt(
+        descriptor,
+        SOL_SOCKET,
+        SO_REUSEADDR,
+        &reuse,
+        socklen_t(MemoryLayout<Int32>.size)
+    )
+
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_port = 0
+    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr)
+
+    let bindResult = withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            Darwin.bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        }
+    }
+    guard bindResult == 0, Darwin.listen(descriptor, 4) == 0 else {
+        close(descriptor)
+        return nil
+    }
+
+    var boundAddress = sockaddr_in()
+    var boundLength = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let nameResult = withUnsafeMutablePointer(to: &boundAddress) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            getsockname(descriptor, $0, &boundLength)
+        }
+    }
+    guard nameResult == 0 else {
+        close(descriptor)
+        return nil
+    }
+
+    let port = UInt16(bigEndian: boundAddress.sin_port)
+    DispatchQueue.global().async {
+        let client = Darwin.accept(descriptor, nil, nil)
+        if client >= 0 {
+            close(client)
+        }
+        close(descriptor)
+    }
+    return (descriptor, port)
 }
 
 run("Ping parser: samples, timeout, and statistics") {
@@ -217,6 +272,69 @@ await runAsync("Model: switching tools retains completed results") {
     model.selectedTool = .ports
 
     expect(model.routeHops.count == 1, "route result retained")
+}
+
+await runAsync("Live integration: loopback ping") {
+    let service = PingService(runner: CommandRunner())
+    let result = try? await service.run(
+        host: "127.0.0.1",
+        count: 2,
+        interval: 1
+    )
+
+    expect(result?.summary?.transmitted == 2, "two packets transmitted")
+    expect(result?.summary?.received == 2, "two packets received")
+    expect(result?.samples.count == 2, "two ping samples")
+}
+
+await runAsync("Live integration: TCP refusal on closed loopback port") {
+    let service = SocketProbeService(timeoutSeconds: 0.6)
+    let results = await service.probe(
+        host: "127.0.0.1",
+        ports: [1],
+        transport: .tcp
+    )
+
+    expect(results.first?.outcome == TCPProbeOutcome.refused.title, "closed TCP port refused")
+}
+
+await runAsync("Live integration: TCP open loopback port") {
+    guard let listener = openLoopbackListener() else {
+        expect(false, "could not start loopback listener")
+        return
+    }
+    let service = SocketProbeService(timeoutSeconds: 1)
+    let results = await service.probe(
+        host: "127.0.0.1",
+        ports: [listener.port],
+        transport: .tcp
+    )
+
+    expect(results.first?.outcome == TCPProbeOutcome.open.title, "open TCP port detected")
+}
+
+await runAsync("Live integration: UDP closed-port classification") {
+    let service = SocketProbeService(timeoutSeconds: 0.6)
+    let results = await service.probe(
+        host: "127.0.0.1",
+        ports: [1],
+        transport: .udp
+    )
+    let outcome = results.first?.outcome
+
+    expect(
+        outcome == UDPProbeOutcome.unreachable.title
+            || outcome == UDPProbeOutcome.noResponse.title,
+        "UDP result must stay semantically honest"
+    )
+}
+
+await runAsync("Live integration: default route and interfaces") {
+    let route = try? await DefaultRouteService(runner: CommandRunner()).current()
+    let interfaces = InterfaceService.snapshot()
+
+    expect(route != nil, "default route available")
+    expect(interfaces.contains(where: { $0.isLoopback }), "loopback interface visible")
 }
 
 if !failedTests.isEmpty {

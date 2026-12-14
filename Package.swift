@@ -19,7 +19,7 @@ let package = Package(
             name: "NetProbe",
             dependencies: ["NetProbeCore"],
             path: ".",
-            exclude: [".git", ".codex", ".build", "Core", "dist", "docs", "script", "Tests"],
+            exclude: [".git", ".codex", ".build", "Core", "dist", "docs", "README.md", "script", "Tests"],
             sources: ["App", "Views"],
             linkerSettings: [.linkedFramework("Charts")]
         ),

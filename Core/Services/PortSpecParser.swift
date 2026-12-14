@@ -39,14 +39,14 @@ public enum PortSpecParser {
 
             let bounds = part.split(separator: "-", omittingEmptySubsequences: false)
             if bounds.count == 1 {
-                guard let port = parsePort(bounds[0], original: part) else {
+                guard let port = parsePort(bounds[0]) else {
                     return .failure(portError(bounds[0]))
                 }
                 ports.insert(port)
             } else if bounds.count == 2 {
                 guard
-                    let start = parsePort(bounds[0], original: part),
-                    let end = parsePort(bounds[1], original: part)
+                    let start = parsePort(bounds[0]),
+                    let end = parsePort(bounds[1])
                 else {
                     return .failure(portError(bounds[0].isEmpty ? bounds[1] : bounds[0]))
                 }
@@ -69,8 +69,7 @@ public enum PortSpecParser {
     }
 
     private static func parsePort<S: StringProtocol>(
-        _ value: S,
-        original: String
+        _ value: S
     ) -> Int? {
         guard
             !value.isEmpty,
