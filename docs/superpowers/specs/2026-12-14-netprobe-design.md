@@ -67,9 +67,9 @@ UDP 没有握手，因此超时不能证明端口关闭。结果定义：
 - 端口列表去重、排序、范围展开和非法输入拒绝。
 - 默认路由输出解析。
 - AppModel 的运行状态、结果保留和输入校验。
-- 使用 127.0.0.1 的集成烟测验证真实 Ping、TCP 和默认路由，不访问外部网络。
+- 使用 127.0.0.1 的集成烟测验证真实 Ping、TCP 开放/拒绝、UDP 分类、默认路由和接口，不访问外部网络。
 
 ## 构建
 
-SwiftPM 构建并由 `script/build_and_run.sh` 生成 `dist/NetProbe.app`，使用 ad-hoc 本地签名。当前环境只有 Command Line Tools，测试使用 `--enable-experimental-prebuilts` 避免 Swift Testing 宏增量编译缺陷。
+SwiftPM 构建并由 `script/build_and_run.sh` 生成 `dist/NetProbe.app`，使用 ad-hoc 本地签名。当前环境只有 Command Line Tools，且 Swift Testing 宏插件在该环境不稳定，因此测试使用独立的 `NetProbeTestRunner` 可执行目标；它直接链接 `NetProbeCore` 并返回明确退出码。
 
