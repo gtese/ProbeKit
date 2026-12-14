@@ -3,11 +3,19 @@ import Foundation
 public struct DiagnosticsClient: Sendable {
     public typealias PingAction = @Sendable (String, Int, Double) async throws -> PingResult
     public typealias PortAction = @Sendable (String, [UInt16], TransportProtocol, Double) async throws -> [PortProbeResult]
+    public typealias PortStreamAction = @Sendable (
+        String,
+        [UInt16],
+        TransportProtocol,
+        Double,
+        Int
+    ) -> AsyncThrowingStream<PortProbeResult, Error>
     public typealias RouteAction = @Sendable (String) async throws -> RouteSnapshot
     public typealias InterfaceAction = @Sendable () async -> [NetworkInterfaceInfo]
 
     public let ping: PingAction
     public let ports: PortAction
+    public let portStream: PortStreamAction
     public let route: RouteAction
     public let interfaces: InterfaceAction
 
@@ -15,12 +23,40 @@ public struct DiagnosticsClient: Sendable {
         ping: @escaping PingAction,
         ports: @escaping PortAction,
         route: @escaping RouteAction,
-        interfaces: @escaping InterfaceAction
+        interfaces: @escaping InterfaceAction,
+        portStream: PortStreamAction? = nil
     ) {
         self.ping = ping
         self.ports = ports
         self.route = route
         self.interfaces = interfaces
+        if let portStream {
+            self.portStream = portStream
+        } else {
+            self.portStream = { host, candidatePorts, transport, timeout, _ in
+                AsyncThrowingStream { continuation in
+                    let task = Task {
+                        do {
+                            let results = try await ports(
+                                host,
+                                candidatePorts,
+                                transport,
+                                timeout
+                            )
+                            for result in results {
+                                continuation.yield(result)
+                            }
+                            continuation.finish()
+                        } catch {
+                            continuation.finish(throwing: error)
+                        }
+                    }
+                    continuation.onTermination = { @Sendable _ in
+                        task.cancel()
+                    }
+                }
+            }
+        }
     }
 
     public static let live: DiagnosticsClient = {
@@ -52,6 +88,14 @@ public struct DiagnosticsClient: Sendable {
             },
             interfaces: {
                 InterfaceService.snapshot()
+            },
+            portStream: { host, ports, transport, timeout, concurrency in
+                SocketProbeService(timeoutSeconds: timeout).stream(
+                    host: host,
+                    ports: ports,
+                    transport: transport,
+                    maxConcurrency: concurrency
+                )
             }
         )
     }()

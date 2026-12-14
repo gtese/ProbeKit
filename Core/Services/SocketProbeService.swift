@@ -11,56 +11,101 @@ public struct SocketProbeService: Sendable {
     public func probe(
         host: String,
         ports: [UInt16],
-        transport: TransportProtocol
+        transport: TransportProtocol,
+        maxConcurrency: Int = 32
     ) async -> [PortProbeResult] {
+        var results: [PortProbeResult] = []
+        do {
+            for try await result in stream(
+                host: host,
+                ports: ports,
+                transport: transport,
+                maxConcurrency: maxConcurrency
+            ) {
+                results.append(result)
+            }
+        } catch {
+            return results.sorted { $0.port < $1.port }
+        }
+        return results.sorted { $0.port < $1.port }
+    }
+
+    public func stream(
+        host: String,
+        ports: [UInt16],
+        transport: TransportProtocol,
+        maxConcurrency: Int = 32
+    ) -> AsyncThrowingStream<PortProbeResult, Error> {
         guard !ports.isEmpty else {
-            return []
+            return AsyncThrowingStream { continuation in
+                continuation.finish()
+            }
         }
 
-        return await withTaskGroup(of: PortProbeResult.self) { group in
-            var iterator = ports.makeIterator()
-            var results: [PortProbeResult] = []
-            let initialCount = min(32, ports.count)
+        let timeoutMilliseconds = self.timeoutMilliseconds
+        let endpoints = Self.resolveEndpoints(
+            host: host,
+            socketType: transport == .tcp ? SOCK_STREAM : SOCK_DGRAM,
+            protocolNumber: transport == .tcp ? IPPROTO_TCP : IPPROTO_UDP
+        )
+        let workerLimit = max(1, min(maxConcurrency, 128))
 
-            for _ in 0..<initialCount {
-                if let port = iterator.next() {
-                    addTask(
-                        to: &group,
-                        host: host,
-                        port: port,
-                        transport: transport
-                    )
-                }
-            }
+        return AsyncThrowingStream { continuation in
+            let worker = Task {
+                await withTaskGroup(of: PortProbeResult.self) { group in
+                    var iterator = ports.makeIterator()
+                    let initialCount = min(workerLimit, ports.count)
 
-            while let result = await group.next() {
-                results.append(result)
-                if !Task.isCancelled, let port = iterator.next() {
-                    addTask(
-                        to: &group,
-                        host: host,
-                        port: port,
-                        transport: transport
-                    )
+                    for _ in 0..<initialCount {
+                        if let port = iterator.next() {
+                            addTask(
+                                to: &group,
+                                endpoints: endpoints,
+                                port: port,
+                                transport: transport,
+                                timeoutMilliseconds: timeoutMilliseconds
+                            )
+                        }
+                    }
+
+                    while let result = await group.next() {
+                        if Task.isCancelled {
+                            group.cancelAll()
+                            break
+                        }
+                        continuation.yield(result)
+                        if let port = iterator.next() {
+                            addTask(
+                                to: &group,
+                                endpoints: endpoints,
+                                port: port,
+                                transport: transport,
+                                timeoutMilliseconds: timeoutMilliseconds
+                            )
+                        }
+                    }
                 }
+                continuation.finish()
             }
-            return results.sorted { $0.port < $1.port }
+            continuation.onTermination = { @Sendable _ in
+                worker.cancel()
+            }
         }
     }
 
     private func addTask(
         to group: inout TaskGroup<PortProbeResult>,
-        host: String,
+        endpoints: [ResolvedEndpoint],
         port: UInt16,
-        transport: TransportProtocol
+        transport: TransportProtocol,
+        timeoutMilliseconds: Int32
     ) {
-        let timeoutMilliseconds = self.timeoutMilliseconds
         group.addTask {
             switch transport {
             case .tcp:
                 await Task.detached {
                     Self.probeTCPSynchronously(
-                        host: host,
+                        endpoints: endpoints,
                         port: port,
                         timeoutMilliseconds: timeoutMilliseconds
                     )
@@ -68,7 +113,7 @@ public struct SocketProbeService: Sendable {
             case .udp:
                 await Task.detached {
                     Self.probeUDPSynchronously(
-                        host: host,
+                        endpoints: endpoints,
                         port: port,
                         timeoutMilliseconds: timeoutMilliseconds
                     )
@@ -78,23 +123,23 @@ public struct SocketProbeService: Sendable {
     }
 
     private static func probeTCPSynchronously(
-        host: String,
+        endpoints: [ResolvedEndpoint],
         port: UInt16,
         timeoutMilliseconds: Int32
     ) -> PortProbeResult {
         let started = DispatchTime.now().uptimeNanoseconds
         var sawRefused = false
         var sawUnreachable = false
+        var outcomes: [TCPProbeOutcome] = []
 
-        let outcomes = withResolvedAddresses(
-            host: host,
-            port: port,
-            socketType: SOCK_STREAM,
-            protocolNumber: IPPROTO_TCP
-        ) { address in
-            connectTCP(
-                address: address,
-                timeoutMilliseconds: timeoutMilliseconds
+        for endpoint in endpoints {
+            outcomes.append(
+                endpoint.withAddress(port: port) { address in
+                    connectTCP(
+                        address: address,
+                        timeoutMilliseconds: timeoutMilliseconds
+                    )
+                }
             )
         }
 
@@ -145,23 +190,23 @@ public struct SocketProbeService: Sendable {
     }
 
     private static func probeUDPSynchronously(
-        host: String,
+        endpoints: [ResolvedEndpoint],
         port: UInt16,
         timeoutMilliseconds: Int32
     ) -> PortProbeResult {
         let started = DispatchTime.now().uptimeNanoseconds
         var sawUnreachable = false
         var sawNoResponse = false
+        var outcomes: [UDPProbeOutcome] = []
 
-        let outcomes = withResolvedAddresses(
-            host: host,
-            port: port,
-            socketType: SOCK_DGRAM,
-            protocolNumber: IPPROTO_UDP
-        ) { address in
-            probeUDP(
-                address: address,
-                timeoutMilliseconds: timeoutMilliseconds
+        for endpoint in endpoints {
+            outcomes.append(
+                endpoint.withAddress(port: port) { address in
+                    probeUDP(
+                        address: address,
+                        timeoutMilliseconds: timeoutMilliseconds
+                    )
+                }
             )
         }
 
@@ -211,13 +256,11 @@ public struct SocketProbeService: Sendable {
         )
     }
 
-    private static func withResolvedAddresses<T>(
+    private static func resolveEndpoints(
         host: String,
-        port: UInt16,
         socketType: Int32,
-        protocolNumber: Int32,
-        body: (UnsafeMutablePointer<sockaddr>) -> T
-    ) -> [T] {
+        protocolNumber: Int32
+    ) -> [ResolvedEndpoint] {
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
         hints.ai_socktype = socketType
@@ -225,24 +268,34 @@ public struct SocketProbeService: Sendable {
         var result: UnsafeMutablePointer<addrinfo>?
 
         let status = host.withCString { hostPointer in
-            String(port).withCString { servicePointer in
-                getaddrinfo(hostPointer, servicePointer, &hints, &result)
-            }
+            getaddrinfo(hostPointer, nil, &hints, &result)
         }
         guard status == 0, let first = result else {
             return []
         }
         defer { freeaddrinfo(first) }
 
-        var outputs: [T] = []
+        var endpoints: [ResolvedEndpoint] = []
         var cursor: UnsafeMutablePointer<addrinfo>? = first
         while let info = cursor {
             if let address = info.pointee.ai_addr {
-                outputs.append(body(address))
+                let length = Int(info.pointee.ai_addrlen)
+                var storage = sockaddr_storage()
+                withUnsafeMutableBytes(of: &storage) { destination in
+                    destination.copyBytes(
+                        from: UnsafeRawBufferPointer(start: address, count: length)
+                    )
+                }
+                endpoints.append(
+                    ResolvedEndpoint(
+                        storage: storage,
+                        length: info.pointee.ai_addrlen
+                    )
+                )
             }
             cursor = info.pointee.ai_next
         }
-        return outputs
+        return endpoints
     }
 
     private static func connectTCP(
@@ -357,6 +410,40 @@ public struct SocketProbeService: Sendable {
             .unreachable
         default:
             .timeout
+        }
+    }
+
+    private struct ResolvedEndpoint: @unchecked Sendable {
+        var storage: sockaddr_storage
+        let length: socklen_t
+
+        func withAddress<T>(
+            port: UInt16,
+            _ body: (UnsafeMutablePointer<sockaddr>) -> T
+        ) -> T {
+            var mutableStorage = storage
+            switch Int32(storage.ss_family) {
+            case AF_INET:
+                withUnsafeMutablePointer(to: &mutableStorage) { pointer in
+                    pointer.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { address in
+                        address.pointee.sin_port = port.bigEndian
+                    }
+                }
+            case AF_INET6:
+                withUnsafeMutablePointer(to: &mutableStorage) { pointer in
+                    pointer.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { address in
+                        address.pointee.sin6_port = port.bigEndian
+                    }
+                }
+            default:
+                break
+            }
+
+            return withUnsafeMutablePointer(to: &mutableStorage) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
+                    body(address)
+                }
+            }
         }
     }
 

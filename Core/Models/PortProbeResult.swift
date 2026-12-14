@@ -52,6 +52,15 @@ public struct PortProbeResult: Identifiable, Codable, Equatable, Sendable {
 
     public var id: String { "\(transport.rawValue)-\(port)" }
 
+    public var isDetected: Bool {
+        switch transport {
+        case .tcp:
+            outcome == TCPProbeOutcome.open.title
+        case .udp:
+            outcome == UDPProbeOutcome.response.title
+        }
+    }
+
     public init(
         port: UInt16,
         transport: TransportProtocol,

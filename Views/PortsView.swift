@@ -19,25 +19,26 @@ struct PortsView: View {
                 }
 
                 if model.isRunning, model.activeTool == .ports {
-                    VStack(spacing: 15) {
-                        ProgressView()
-                            .controlSize(.large)
-                        Text("正在探测 \(model.targetHost)")
-                            .font(.headline)
-                        Text("\(model.portTargetCount) 个 \(model.transport.rawValue) 端口 · 最大并发 32")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                    progressCard
+                    if !model.portResults.isEmpty {
+                        resultSummary
+                        resultList
                     }
-                    .frame(maxWidth: .infinity, minHeight: 300)
-                    .surfaceCard()
                 } else if !model.portResults.isEmpty {
                     resultSummary
                     resultList
+                } else if completedWithoutResults {
+                    EmptyProbeView(
+                        systemImage: "checkmark.shield",
+                        title: completedEmptyTitle,
+                        detail: completedEmptyDetail
+                    )
+                    .frame(minHeight: 320)
                 } else {
                     EmptyProbeView(
                         systemImage: "network",
                         title: "检查端口可达性",
-                        detail: "输入端口或范围，然后开始探测。TCP 使用握手结果；UDP 会明确标注无法确认的静默响应。"
+                        detail: "选择探测范围后开始。全端口扫描会实时显示进度，只列出检测到的端口。"
                     )
                     .frame(minHeight: 350)
                 }
@@ -47,47 +48,182 @@ struct PortsView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 14) {
-            Picker(
-                "协议",
-                selection: Binding(
-                    get: { model.transport },
-                    set: { model.transport = $0 }
-                )
-            ) {
-                ForEach(TransportProtocol.allCases) { transport in
-                    Text(transport.rawValue).tag(transport)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 130)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("端口或范围")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                TextField(
-                    "22,80,443,8000-8010",
-                    text: Binding(
-                        get: { model.portSpec },
-                        set: { model.portSpec = $0 }
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(spacing: 14) {
+                Picker(
+                    "协议",
+                    selection: Binding(
+                        get: { model.transport },
+                        set: { model.transport = $0 }
                     )
-                )
-                .textFieldStyle(.plain)
-                .font(.system(.body, design: .monospaced))
-                .onSubmit {
-                    model.startSelected()
+                ) {
+                    ForEach(TransportProtocol.allCases) { transport in
+                        Text(transport.rawValue).tag(transport)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 130)
+
+                Divider()
+                    .frame(height: 22)
+
+                Picker(
+                    "端口范围",
+                    selection: Binding(
+                        get: { model.portMode },
+                        set: { model.portMode = $0 }
+                    )
+                ) {
+                    ForEach(PortScanMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
 
-            Spacer()
-            Text("最多 256 个")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+            if model.portMode == .custom {
+                HStack(spacing: 10) {
+                    Image(systemName: "keyboard")
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("端口列表或范围")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        TextField(
+                            "22,80,443,8000-8010",
+                            text: Binding(
+                                get: { model.portSpec },
+                                set: { model.portSpec = $0 }
+                            )
+                        )
+                        .textFieldStyle(.plain)
+                        .font(.system(.body, design: .monospaced))
+                        .onSubmit {
+                            model.startSelected()
+                        }
+                    }
+                    Spacer()
+                    Text("最多 256 个")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(10)
+                .background {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color(nsColor: .controlBackgroundColor))
+                }
+            } else {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: model.portMode.systemImage)
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 20)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(modeExplanation)
+                            .font(.callout)
+                        Text(presetSummary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer()
+                }
+            }
         }
         .padding(14)
         .surfaceCard()
+    }
+
+    private var progressCard: some View {
+        let total = max(model.portTargetCount, 1)
+        let fraction = min(Double(model.portProgress) / Double(total), 1)
+        let mode = model.lastPortMode ?? model.portMode
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("正在探测 \(model.lastPortHost ?? model.targetHost)")
+                    .font(.headline)
+                Spacer()
+                Text("\(model.portProgress) / \(model.portTargetCount)")
+                    .font(.system(.callout, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: fraction)
+                .progressViewStyle(.linear)
+            Text(progressDescription(mode))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .surfaceCard()
+    }
+
+    private func progressDescription(_ mode: PortScanMode) -> String {
+        if mode == .all {
+            let found = model.portResults.count
+            return "\(model.transport.rawValue) · 1–65535 · 128 并发 · 已发现 \(found) 个端口，完成后只保留检测到的结果"
+        }
+        if mode == .wellKnown {
+            return "\(model.transport.rawValue) · 1–1024 · 64 并发 · 扫描期间结果会陆续显示"
+        }
+        return "\(model.transport.rawValue) · \(model.portTargetCount) 个预设端口 · 最大并发 32"
+    }
+
+    private var modeExplanation: String {
+        switch model.portMode {
+        case .common:
+            "常用网络服务的一键组合，无需手动输入端口。"
+        case .services:
+            "覆盖数据库、远程桌面、容器与常见基础设施服务。"
+        case .wellKnown:
+            "探测 1–1024 的全部端口，并保留每个端口的探测结果。"
+        case .all:
+            if model.transport == .udp {
+                "扫描 1–65535；UDP 只列出收到响应的端口，静默端口无法确认。"
+            } else {
+                "扫描 1–65535；只列出 TCP 握手成功、确认开放的端口。"
+            }
+        case .custom:
+            ""
+        }
+    }
+
+    private var presetSummary: String {
+        let definitions = PortCatalog.definitions(
+            for: model.portMode,
+            transport: model.transport
+        )
+        guard !definitions.isEmpty else {
+            return model.portMode == .wellKnown
+                ? "1–1024 · 共 1024 个端口"
+                : "1–65535 · 共 65535 个端口"
+        }
+        let preview = definitions.prefix(8).map { "\($0.port) \($0.name)" }
+        let suffix = definitions.count > preview.count ? " …" : ""
+        return preview.joined(separator: " · ") + suffix + " · 共 \(definitions.count) 个"
+    }
+
+    private var completedWithoutResults: Bool {
+        model.portTargetCount > 0
+            && model.portProgress >= model.portTargetCount
+            && model.lastPortMode != nil
+    }
+
+    private var completedEmptyTitle: String {
+        model.lastPortMode == .all
+            ? "未发现可确认的端口"
+            : "本次探测没有结果"
+    }
+
+    private var completedEmptyDetail: String {
+        if model.lastPortMode == .all {
+            return model.transport == .udp
+                ? "没有 UDP 服务返回数据。静默端口可能开放或被过滤，UDP 无法据此确认。"
+                : "1–65535 中没有端口完成 TCP 握手。开放但被过滤的端口也可能没有响应。"
+        }
+        return "请检查目标地址、协议和端口范围后重试。"
     }
 
     private var semanticsNote: some View {
@@ -111,84 +247,127 @@ struct PortsView: View {
     }
 
     private var resultSummary: some View {
-        HStack(spacing: 12) {
-            MetricCard(
-                title: "探测目标",
-                value: "\(model.portResults.count)",
-                detail: "\(model.transport.rawValue) 端口",
-                systemImage: "number",
-                tint: .blue
-            )
-            MetricCard(
-                title: "开放 / 响应",
-                value: "\(count(matching: ["开放", "收到响应"]))",
-                detail: "得到明确可达结果",
-                systemImage: "checkmark.circle",
-                tint: .green
-            )
-            MetricCard(
-                title: "拒绝 / 不可达",
-                value: "\(count(matching: ["已拒绝", "不可达", "端口不可达"]))",
-                detail: "目标明确拒绝连接",
-                systemImage: "xmark.circle",
-                tint: .red
-            )
-            MetricCard(
-                title: "超时 / 无响应",
-                value: "\(count(matching: ["超时 / 过滤", "无响应 / 无法确认"]))",
-                detail: "需要结合协议语义判断",
-                systemImage: "clock.badge.questionmark",
-                tint: .orange
-            )
+        Group {
+            if model.lastPortMode == .all {
+                HStack(spacing: 12) {
+                    MetricCard(
+                        title: "扫描范围",
+                        value: "\(model.portTargetCount)",
+                        detail: "1–65535 · \(model.transport.rawValue)",
+                        systemImage: "scope",
+                        tint: .blue
+                    )
+                    MetricCard(
+                        title: "已探测",
+                        value: "\(model.portProgress)",
+                        detail: model.isRunning ? "扫描进行中" : "扫描已结束",
+                        systemImage: "speedometer",
+                        tint: .indigo
+                    )
+                    MetricCard(
+                        title: "发现端口",
+                        value: "\(model.portResults.count)",
+                        detail: "只列出检测到的端口",
+                        systemImage: "checkmark.circle",
+                        tint: .green
+                    )
+                    MetricCard(
+                        title: "探测协议",
+                        value: model.transport.rawValue,
+                        detail: model.transport == .tcp ? "确认 TCP 开放" : "仅列出有响应 UDP",
+                        systemImage: "network",
+                        tint: .teal
+                    )
+                }
+            } else {
+                HStack(spacing: 12) {
+                    MetricCard(
+                        title: "探测目标",
+                        value: "\(model.portTargetCount)",
+                        detail: "\(model.transport.rawValue) 端口",
+                        systemImage: "number",
+                        tint: .blue
+                    )
+                    MetricCard(
+                        title: "开放 / 响应",
+                        value: "\(count(matching: ["开放", "收到响应"]))",
+                        detail: "得到明确可达结果",
+                        systemImage: "checkmark.circle",
+                        tint: .green
+                    )
+                    MetricCard(
+                        title: "拒绝 / 不可达",
+                        value: "\(count(matching: ["已拒绝", "不可达", "端口不可达"]))",
+                        detail: "目标明确拒绝连接",
+                        systemImage: "xmark.circle",
+                        tint: .red
+                    )
+                    MetricCard(
+                        title: "超时 / 无响应",
+                        value: "\(count(matching: ["超时 / 过滤", "无响应 / 无法确认"]))",
+                        detail: "需要结合协议语义判断",
+                        systemImage: "clock.badge.questionmark",
+                        tint: .orange
+                    )
+                }
+            }
         }
     }
 
     private var resultList: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("\(model.transport.rawValue) 探测结果")
+                Text(
+                    model.lastPortMode == .all
+                        ? "已发现的 \(model.transport.rawValue) 端口"
+                        : "\(model.transport.rawValue) 探测结果"
+                )
                     .font(.headline)
                 Spacer()
-                Text(model.targetHost)
+                Text(model.lastPortHost ?? model.targetHost)
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
             }
             .padding(.bottom, 10)
 
-            ForEach(Array(model.portResults.enumerated()), id: \.element.id) { index, result in
-                if index > 0 {
-                    Divider()
-                }
-                HStack(spacing: 14) {
-                    Image(systemName: icon(for: result.outcome))
-                        .foregroundStyle(color(for: result.outcome))
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 7) {
-                            Text("\(result.port)")
-                                .font(.system(.body, design: .monospaced).weight(.semibold))
-                            Text(serviceName(result.port))
+            LazyVStack(spacing: 0) {
+                ForEach(Array(model.portResults.enumerated()), id: \.element.id) { index, result in
+                    if index > 0 {
+                        Divider()
+                    }
+                    HStack(spacing: 14) {
+                        Image(systemName: icon(for: result.outcome))
+                            .foregroundStyle(color(for: result.outcome))
+                            .frame(width: 22)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 7) {
+                                Text("\(result.port)")
+                                    .font(.system(.body, design: .monospaced).weight(.semibold))
+                                if let name = serviceName(result) {
+                                    Text(name)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Text(result.detail)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .lineLimit(2)
                         }
-                        Text(result.detail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text(result.outcome)
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(color(for: result.outcome))
-                        if let latency = result.latencyMilliseconds {
-                            Text(String(format: "%.1f ms", latency))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(result.outcome)
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(color(for: result.outcome))
+                            if let latency = result.latencyMilliseconds {
+                                Text(String(format: "%.1f ms", latency))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
+                    .padding(.vertical, 11)
                 }
-                .padding(.vertical, 11)
             }
         }
         .padding(16)
@@ -219,22 +398,19 @@ struct PortsView: View {
         return .orange
     }
 
-    private func serviceName(_ port: UInt16) -> String {
-        switch port {
-        case 22: "SSH"
-        case 25: "SMTP"
-        case 53: "DNS"
-        case 80: "HTTP"
-        case 110: "POP3"
-        case 123: "NTP"
-        case 143: "IMAP"
-        case 443: "HTTPS"
-        case 445: "SMB"
-        case 3389: "RDP"
-        case 5432: "PostgreSQL"
-        case 6379: "Redis"
-        case 8080: "HTTP Alt"
-        default: ""
+    private func serviceName(_ result: PortProbeResult) -> String? {
+        PortCatalog.serviceName(for: result.port, transport: result.transport)
+    }
+}
+
+private extension PortScanMode {
+    var systemImage: String {
+        switch self {
+        case .common: "bolt.fill"
+        case .services: "shippingbox.fill"
+        case .wellKnown: "list.number"
+        case .all: "square.grid.3x3.fill"
+        case .custom: "slider.horizontal.3"
         }
     }
 }

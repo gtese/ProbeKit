@@ -8,6 +8,7 @@ public final class NetProbeModel {
     public var targetHost = "1.1.1.1"
     public var pingCount = 4
     public var pingInterval = 1.0
+    public var portMode: PortScanMode = .common
     public var portSpec = "22,80,443"
     public var transport: TransportProtocol = .tcp
 
@@ -21,6 +22,8 @@ public final class NetProbeModel {
     public private(set) var portResults: [PortProbeResult] = []
     public private(set) var portProgress = 0
     public private(set) var portTargetCount = 0
+    public private(set) var lastPortMode: PortScanMode?
+    public private(set) var lastPortHost: String?
     public private(set) var portError: String?
 
     public private(set) var routeHops: [RouteHop] = []
@@ -127,10 +130,15 @@ public final class NetProbeModel {
     }
 
     private func runPorts(host: String) async {
-        let ports: [UInt16]
-        switch PortSpecParser.parse(portSpec) {
-        case let .success(values):
-            ports = values
+        let requestedMode = portMode
+        let plan: PortScanPlan
+        switch PortCatalog.plan(
+            for: requestedMode,
+            customSpec: portSpec,
+            transport: transport
+        ) {
+        case let .success(value):
+            plan = value
         case let .failure(error):
             interactionError = error.description
             return
@@ -141,22 +149,31 @@ public final class NetProbeModel {
         portError = nil
         portResults = []
         portProgress = 0
-        portTargetCount = ports.count
+        portTargetCount = plan.ports.count
+        lastPortMode = requestedMode
+        lastPortHost = host
         defer {
             isRunning = false
             activeTool = nil
         }
 
         do {
-            let results = try await client.ports(
+            let results = client.portStream(
                 host,
-                ports,
+                plan.ports,
                 transport,
-                1.5
+                plan.timeoutSeconds,
+                plan.maxConcurrency
             )
-            try Task.checkCancellation()
-            portResults = results
-            portProgress = results.count
+            for try await result in results {
+                try Task.checkCancellation()
+                portProgress += 1
+                guard !plan.onlyDetected || result.isDetected else {
+                    continue
+                }
+                portResults.append(result)
+                portResults.sort { $0.port < $1.port }
+            }
         } catch is CancellationError {
             return
         } catch {

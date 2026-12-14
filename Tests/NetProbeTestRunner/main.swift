@@ -181,6 +181,27 @@ run("Port specification: ranges, deduplication, and validation") {
     expect((try? PortSpecParser.parse("1-257").get()) == nil, "more than 256 rejected")
 }
 
+run("Port presets: common, service, well-known, and exhaustive ranges") {
+    let commonTCP = PortCatalog.ports(for: .common, transport: .tcp)
+    let commonUDP = PortCatalog.ports(for: .common, transport: .udp)
+    let servicesTCP = PortCatalog.ports(for: .services, transport: .tcp)
+    let wellKnown = PortCatalog.ports(for: .wellKnown, transport: .tcp)
+    let all = PortCatalog.ports(for: .all, transport: .tcp)
+
+    expect(commonTCP.contains(22) && commonTCP.contains(80) && commonTCP.contains(443), "common TCP ports")
+    expect(commonUDP.contains(53) && commonUDP.contains(123), "common UDP ports")
+    expect(servicesTCP.count > commonTCP.count, "service catalog extends common ports")
+    expect(servicesTCP.contains(3306) && servicesTCP.contains(5432) && servicesTCP.contains(6379), "service ports")
+    expect(wellKnown.count == 1024 && wellKnown.first == 1 && wellKnown.last == 1024, "1–1024")
+    expect(all.count == 65535 && all.first == 1 && all.last == 65535, "all ports")
+
+    let allPlan = try? PortCatalog.plan(for: .all, customSpec: "", transport: .tcp).get()
+    let commonPlan = try? PortCatalog.plan(for: .common, customSpec: "", transport: .tcp).get()
+    expect(allPlan?.onlyDetected == true, "full scan keeps detected ports only")
+    expect(allPlan?.maxConcurrency == 128, "full scan concurrency")
+    expect(commonPlan?.onlyDetected == false, "preset scans keep complete results")
+}
+
 run("UDP outcomes distinguish response, unreachable, and silence") {
     expect(UDPProbeOutcome.response.title == "收到响应", "response title")
     expect(UDPProbeOutcome.unreachable.title == "端口不可达", "unreachable title")
@@ -246,12 +267,54 @@ await runAsync("Model: invalid port expression stops before probing") {
     )
     let model = NetProbeModel(client: fake)
     model.selectedTool = .ports
+    model.portMode = .custom
     model.portSpec = "80-70"
 
     await model.runSelected()
 
     expect(model.interactionError?.contains("起点大于终点") == true, "range error")
     expect(model.isRunning == false, "not running")
+}
+
+await runAsync("Model: exhaustive scan lists only detected ports") {
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in PingResult(samples: [], summary: nil) },
+        ports: { _, _, _, _ in [] },
+        route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
+        interfaces: { [] },
+        portStream: { _, _, _, _, _ in
+            AsyncThrowingStream { continuation in
+                continuation.yield(
+                    PortProbeResult(
+                        port: 80,
+                        transport: .tcp,
+                        outcome: TCPProbeOutcome.open.title,
+                        latencyMilliseconds: 0.4,
+                        detail: "open"
+                    )
+                )
+                continuation.yield(
+                    PortProbeResult(
+                        port: 81,
+                        transport: .tcp,
+                        outcome: TCPProbeOutcome.refused.title,
+                        latencyMilliseconds: 0.2,
+                        detail: "refused"
+                    )
+                )
+                continuation.finish()
+            }
+        }
+    )
+    let model = NetProbeModel(client: fake)
+    model.selectedTool = .ports
+    model.portMode = .all
+
+    await model.runSelected()
+
+    expect(model.portResults.map(\.port) == [80], "only detected port retained")
+    expect(model.portProgress == 2, "progress counts every completed probe")
+    expect(model.lastPortMode == .all, "mode recorded for result presentation")
 }
 
 await runAsync("Model: switching tools retains completed results") {
