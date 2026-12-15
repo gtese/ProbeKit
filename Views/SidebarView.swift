@@ -65,6 +65,7 @@ struct SidebarView: View {
         switch tool {
         case .ping: .green
         case .ports: .blue
+        case .serviceAuth: .teal
         case .route: .orange
         case .interfaces: .purple
         }

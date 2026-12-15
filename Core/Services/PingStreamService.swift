@@ -6,7 +6,7 @@ public struct PingStreamService: Sendable {
 
     public func stream(
         host: String,
-        count: Int,
+        count: Int?,
         interval: Double
     ) -> AsyncThrowingStream<PingStreamEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -21,13 +21,16 @@ public struct PingStreamService: Sendable {
                 let stdoutPipe = Pipe()
                 let stderrPipe = Pipe()
                 process.executableURL = URL(fileURLWithPath: "/sbin/ping")
-                process.arguments = [
-                    "-n",
-                    "-c", "\(count)",
+                var arguments = ["-n"]
+                if let count {
+                    arguments.append(contentsOf: ["-c", "\(count)"])
+                }
+                arguments.append(contentsOf: [
                     "-i", String(format: "%.1f", interval),
                     "-W", "1000",
                     host
-                ]
+                ])
+                process.arguments = arguments
                 process.standardOutput = stdoutPipe
                 process.standardError = stderrPipe
 

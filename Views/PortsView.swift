@@ -9,7 +9,6 @@ struct PortsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 controls
-                serviceAuthCard
                 semanticsNote
 
                 if let error = model.portError {
@@ -519,7 +518,7 @@ struct PortsView: View {
                 .foregroundStyle(.blue)
             Text(
                 model.transport == .udp
-                    ? "UDP 没有握手。超时只表示未收到响应，不能证明端口关闭；收到 ICMP 端口不可达才表示明确拒绝。"
+                    ? "UDP 会按端口发送 DNS、NTP、SNMP、STUN、TFTP、NetBIOS、mDNS、LLMNR、CoAP 协议级探测包。收到有效响应即可确认服务；其他静默协议超时仍无法区分开放与过滤。"
                     : "TCP 握手成功表示端口正在监听；连接拒绝表示端口未开放；超时可能由防火墙过滤造成。"
             )
             .font(.caption)

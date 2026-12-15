@@ -27,6 +27,8 @@ struct MainWindowView: View {
             PingView(model: model)
         case .ports:
             PortsView(model: model)
+        case .serviceAuth:
+            ServiceAuthView(model: model)
         case .route:
             RouteView(model: model)
         case .interfaces:

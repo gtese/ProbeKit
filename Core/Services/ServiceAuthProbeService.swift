@@ -96,9 +96,25 @@ public struct ServiceAuthProbeService: Sendable {
         case (.pop3, _): scheme = "pop3"
         }
 
-        let path = request.service == .ldap
-            ? "/??base?(objectClass=*)"
-            : "/"
+        let path: String
+        switch request.service {
+        case .ldap:
+            let base = percentEncoded(request.options.ldapBaseDN)
+            let filter = request.options.ldapFilter.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            let encodedFilter = percentEncoded(
+                filter.isEmpty ? "(objectClass=*)" : filter
+            )
+            path = "/\(base)??\(request.options.ldapSearchScope.rawValue)?\(encodedFilter)"
+        case .imap:
+            let mailbox = request.options.imapMailbox.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            path = mailbox.isEmpty ? "/" : "/" + percentEncoded(mailbox)
+        case .ftp, .smtp, .pop3:
+            path = "/"
+        }
         var lines = [
             "url = \"\(scheme)://\(host):\(request.port)\(path)\"",
             "user = \"\(quote(request.username)):\(quote(request.password))\"",
@@ -112,6 +128,20 @@ public struct ServiceAuthProbeService: Sendable {
 
         if security == .startTLS {
             lines.append("ssl-reqd")
+        }
+        if request.service == .ftp,
+           !request.options.ftpAccount.isEmpty {
+            try validateCredential(request.options.ftpAccount)
+            lines.append("ftp-account = \"\(quote(request.options.ftpAccount))\"")
+        }
+        if request.service == .smtp,
+           !request.options.smtpAuthIdentity.isEmpty {
+            try validateCredential(request.options.smtpAuthIdentity)
+            lines.append("mail-auth = \"\(quote(request.options.smtpAuthIdentity))\"")
+        }
+        if [.smtp, .imap, .pop3].contains(request.service),
+           let loginOption = request.options.loginMechanism.curlLoginOption {
+            lines.append("login-options = \"\(loginOption)\"")
         }
         switch request.service {
         case .ftp:
@@ -156,6 +186,13 @@ public struct ServiceAuthProbeService: Sendable {
         value
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
+    private static func percentEncoded(_ value: String) -> String {
+        let allowed = CharacterSet(
+            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+        )
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 
     private static func detail(

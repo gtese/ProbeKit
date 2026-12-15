@@ -73,6 +73,77 @@ public enum ServiceSecurityPolicy: String, CaseIterable, Identifiable, Codable, 
     }
 }
 
+public enum ServiceAuthMechanism: String, CaseIterable, Identifiable, Codable, Sendable {
+    case automatic
+    case plain
+    case login
+    case cramMD5
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .automatic: "自动协商"
+        case .plain: "PLAIN"
+        case .login: "LOGIN"
+        case .cramMD5: "CRAM-MD5"
+        }
+    }
+
+    public var curlLoginOption: String? {
+        switch self {
+        case .automatic: nil
+        case .plain: "AUTH=PLAIN"
+        case .login: "AUTH=LOGIN"
+        case .cramMD5: "AUTH=CRAM-MD5"
+        }
+    }
+}
+
+public enum LDAPSearchScope: String, CaseIterable, Identifiable, Codable, Sendable {
+    case base
+    case one
+    case sub
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .base: "Base（仅基准对象）"
+        case .one: "One（下一层）"
+        case .sub: "Sub（整棵子树）"
+        }
+    }
+}
+
+public struct ServiceAuthOptions: Equatable, Sendable {
+    public var ftpAccount: String
+    public var smtpAuthIdentity: String
+    public var loginMechanism: ServiceAuthMechanism
+    public var ldapBaseDN: String
+    public var ldapSearchScope: LDAPSearchScope
+    public var ldapFilter: String
+    public var imapMailbox: String
+
+    public init(
+        ftpAccount: String = "",
+        smtpAuthIdentity: String = "",
+        loginMechanism: ServiceAuthMechanism = .automatic,
+        ldapBaseDN: String = "",
+        ldapSearchScope: LDAPSearchScope = .base,
+        ldapFilter: String = "(objectClass=*)",
+        imapMailbox: String = ""
+    ) {
+        self.ftpAccount = ftpAccount
+        self.smtpAuthIdentity = smtpAuthIdentity
+        self.loginMechanism = loginMechanism
+        self.ldapBaseDN = ldapBaseDN
+        self.ldapSearchScope = ldapSearchScope
+        self.ldapFilter = ldapFilter
+        self.imapMailbox = imapMailbox
+    }
+}
+
 public struct ServiceAuthRequest: Sendable {
     public let host: String
     public let port: UInt16
@@ -80,6 +151,7 @@ public struct ServiceAuthRequest: Sendable {
     public let security: ServiceSecurityPolicy
     public let username: String
     public let password: String
+    public let options: ServiceAuthOptions
 
     public init(
         host: String,
@@ -87,7 +159,8 @@ public struct ServiceAuthRequest: Sendable {
         service: AuthenticatedService,
         security: ServiceSecurityPolicy,
         username: String,
-        password: String
+        password: String,
+        options: ServiceAuthOptions = ServiceAuthOptions()
     ) {
         self.host = host
         self.port = port
@@ -95,6 +168,7 @@ public struct ServiceAuthRequest: Sendable {
         self.security = security
         self.username = username
         self.password = password
+        self.options = options
     }
 }
 

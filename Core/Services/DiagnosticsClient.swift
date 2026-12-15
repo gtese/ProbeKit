@@ -4,7 +4,7 @@ public struct DiagnosticsClient: Sendable {
     public typealias PingAction = @Sendable (String, Int, Double) async throws -> PingResult
     public typealias PingStreamAction = @Sendable (
         String,
-        Int,
+        Int?,
         Double
     ) -> AsyncThrowingStream<PingStreamEvent, Error>
     public typealias PortAction = @Sendable (String, [UInt16], TransportProtocol, Double) async throws -> [PortProbeResult]
@@ -47,7 +47,7 @@ public struct DiagnosticsClient: Sendable {
                 AsyncThrowingStream { continuation in
                     let task = Task {
                         do {
-                            let result = try await ping(host, count, interval)
+                            let result = try await ping(host, count ?? 1, interval)
                             continuation.yield(.completed(result))
                             continuation.finish()
                         } catch {

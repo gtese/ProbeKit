@@ -13,6 +13,7 @@ public final class NetProbeModel {
     public var targetHost = "1.1.1.1"
     public var pingTargetsInput = "1.1.1.1"
     public var pingCount = 100
+    public var pingLimitEnabled = false
     public var pingInterval = 1.0
     public var selectedPingTarget: String?
     public var portMode: PortScanMode = .common
@@ -24,6 +25,7 @@ public final class NetProbeModel {
     public var serviceAuthUsername = ""
     public var serviceAuthPassword = ""
     public var serviceAuthClearsPassword = true
+    public var serviceAuthOptions = ServiceAuthOptions()
 
     public private(set) var isRunning = false
     public private(set) var activeTool: DiagnosticTool?
@@ -84,6 +86,7 @@ public final class NetProbeModel {
         serviceAuthPort = Int(service.defaultPort)
         serviceAuthSecurity = .automatic
         serviceAuthPassword = ""
+        serviceAuthOptions = ServiceAuthOptions()
         serviceAuthResult = nil
         serviceAuthError = nil
     }
@@ -102,6 +105,10 @@ public final class NetProbeModel {
 
         if tool == .ping {
             await runPingBatch()
+            return
+        }
+        if tool == .serviceAuth {
+            await runServiceAuth()
             return
         }
 
@@ -143,9 +150,13 @@ public final class NetProbeModel {
             return
         }
 
-        let count = min(max(pingCount, 1), 1_000)
+        let count: Int? = pingLimitEnabled
+            ? min(max(pingCount, 1), 1_000)
+            : nil
         let interval = pingInterval
-        pingCount = count
+        if let count {
+            pingCount = count
+        }
         pingError = nil
         pingRuns = hosts.map {
             PingTargetState(host: $0, targetCount: count)
@@ -174,7 +185,7 @@ public final class NetProbeModel {
 
     private func runPingTarget(
         _ host: String,
-        count: Int,
+        count: Int?,
         interval: Double
     ) async {
         guard let index = pingRuns.firstIndex(where: { $0.host == host }) else {
@@ -362,14 +373,12 @@ public final class NetProbeModel {
         }
 
         isRunning = true
-        activeTool = .ports
-        portActivity = .serviceAuth
+        activeTool = .serviceAuth
         serviceAuthError = nil
         serviceAuthResult = nil
         defer {
             isRunning = false
             activeTool = nil
-            portActivity = nil
             if serviceAuthClearsPassword {
                 serviceAuthPassword = ""
             }
@@ -383,7 +392,8 @@ public final class NetProbeModel {
                     service: serviceAuthService,
                     security: serviceAuthSecurity,
                     username: serviceAuthUsername,
-                    password: serviceAuthPassword
+                    password: serviceAuthPassword,
+                    options: serviceAuthOptions
                 )
             )
         } catch is CancellationError {

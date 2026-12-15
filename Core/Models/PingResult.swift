@@ -71,7 +71,7 @@ public enum PingStreamEvent: Equatable, Sendable {
 
 public struct PingTargetState: Identifiable, Equatable, Sendable {
     public let host: String
-    public let targetCount: Int
+    public let targetCount: Int?
     public internal(set) var status: PingTargetStatus
     public internal(set) var samples: [PingSample]
     public internal(set) var timedOutSequences: [Int]
@@ -81,7 +81,7 @@ public struct PingTargetState: Identifiable, Equatable, Sendable {
 
     public var id: String { host }
 
-    public init(host: String, targetCount: Int) {
+    public init(host: String, targetCount: Int?) {
         self.host = host
         self.targetCount = targetCount
         status = .queued

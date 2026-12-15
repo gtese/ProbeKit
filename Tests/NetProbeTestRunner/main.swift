@@ -342,6 +342,7 @@ run("Ping targets: multiline, deduplication, validation, and batch limit") {
 
     let model = NetProbeModel()
     expect(model.pingCount == 100, "100 packets is the default")
+    expect(model.pingLimitEnabled == false, "unlimited ping is the default")
 }
 
 run("Traceroute parser: hops, latency, and timeouts") {
@@ -416,6 +417,58 @@ run("UDP outcomes distinguish response, unreachable, and silence") {
     expect(UDPProbeOutcome.response.isConclusive, "response is conclusive")
 }
 
+run("UDP protocol probes: protocol-specific payloads for responsive services") {
+    let dns = UDPProbeCatalog.profile(for: 53)
+    expect(dns?.name == "DNS", "DNS profile")
+    expect(dns?.payload.count == 29, "example.com DNS query size")
+    expect(dns?.payload.last == 1, "DNS A IN query")
+
+    let ntp = UDPProbeCatalog.profile(for: 123)
+    expect(ntp?.payload.count == 48 && ntp?.payload.first == 0x1B, "NTP client request")
+
+    let snmp = UDPProbeCatalog.profile(for: 161)
+    expect(snmp?.payload.starts(with: [0x30, 0x26]) == true, "SNMP sequence")
+    expect(String(decoding: snmp?.payload.dropFirst(7).prefix(6) ?? [], as: UTF8.self) == "public", "SNMP public community")
+
+    let stun = UDPProbeCatalog.profile(for: 3478)
+    expect(stun?.payload.count == 20, "STUN binding request")
+    expect(Array(stun?.payload.dropFirst(4).prefix(4) ?? []) == [0x21, 0x12, 0xA4, 0x42], "STUN magic cookie")
+
+    expect(UDPProbeCatalog.profile(for: 69)?.payload.starts(with: [0x00, 0x01]) == true, "TFTP read request")
+    expect(UDPProbeCatalog.profile(for: 137)?.payload.count == 19, "NetBIOS name query")
+    expect(UDPProbeCatalog.profile(for: 5353)?.name == "mDNS", "mDNS profile")
+    expect(UDPProbeCatalog.profile(for: 5355)?.name == "LLMNR", "LLMNR profile")
+    expect(UDPProbeCatalog.profile(for: 5683)?.name == "CoAP", "CoAP profile")
+    expect(UDPProbeCatalog.profile(for: 11211)?.name == "Memcached", "Memcached UDP profile")
+    expect(UDPProbeCatalog.profile(for: 9999) == nil, "unknown UDP port uses generic payload")
+}
+
+run("Service authentication: protocol-specific optional parameters") {
+    let options = ServiceAuthOptions(
+        ftpAccount: "billing",
+        smtpAuthIdentity: "sender@example.com",
+        loginMechanism: .cramMD5,
+        ldapBaseDN: "dc=example,dc=com",
+        ldapSearchScope: .sub,
+        ldapFilter: "(uid=alice)",
+        imapMailbox: "INBOX"
+    )
+    let request = ServiceAuthRequest(
+        host: "example.com",
+        port: 587,
+        service: .smtp,
+        security: .startTLS,
+        username: "alice",
+        password: "fixture",
+        options: options
+    )
+
+    expect(request.options == options, "options carried by request")
+    expect(options.loginMechanism.curlLoginOption == "AUTH=CRAM-MD5", "SMTP auth mechanism")
+    expect(LDAPSearchScope.sub.rawValue == "sub", "LDAP scope")
+    expect(ServiceAuthMechanism.automatic.curlLoginOption == nil, "automatic auth negotiation")
+}
+
 run("Service authentication: TLS policy and exit classification") {
     expect(
         ServiceSecurityPolicy.automatic
@@ -475,6 +528,7 @@ await runAsync("Model: ping result updates after a successful run") {
     let model = NetProbeModel(client: fake)
     model.pingTargetsInput = "127.0.0.1"
     model.pingCount = 4
+    model.pingLimitEnabled = true
 
     await model.runSelected()
 
@@ -579,18 +633,22 @@ await runAsync("Model: service authentication result and password clearing") {
         }
     )
     let model = NetProbeModel(client: fake)
+    model.selectedTool = .serviceAuth
     model.targetHost = "127.0.0.1"
     model.serviceAuthService = .smtp
     model.serviceAuthPort = 587
     model.serviceAuthUsername = "demo@example.com"
     model.serviceAuthPassword = "temporary-password"
+    model.serviceAuthOptions.smtpAuthIdentity = "sender@example.com"
+    model.serviceAuthOptions.loginMechanism = .plain
     model.serviceAuthClearsPassword = true
 
-    await model.runServiceAuth()
+    await model.runSelected()
 
     expect(model.serviceAuthResult?.outcome == .authenticated, "authenticated result")
     expect(model.serviceAuthPassword.isEmpty, "password cleared after test")
     expect(model.serviceAuthResult?.detail.contains("temporary-password") == false, "password not retained")
+    expect(DiagnosticTool.serviceAuth.title == "登录检测", "service login is a separate tool")
 }
 
 await runAsync("Model: multiple ping targets update independently") {
@@ -601,7 +659,8 @@ await runAsync("Model: multiple ping targets update independently") {
         interfaces: { [] },
         pingStream: { _, count, _ in
             AsyncThrowingStream { continuation in
-                let sampleCount = min(count, 3)
+                let transmitted = count ?? 1
+                let sampleCount = min(transmitted, 3)
                 let samples = (0..<sampleCount).map {
                     PingSample(
                         sequence: $0,
@@ -618,9 +677,9 @@ await runAsync("Model: multiple ping targets update independently") {
                         PingResult(
                             samples: samples,
                             summary: PingSummary(
-                                transmitted: count,
+                                transmitted: transmitted,
                                 received: samples.count,
-                                lossPercent: Double(count - samples.count) / Double(count) * 100,
+                                lossPercent: Double(transmitted - samples.count) / Double(transmitted) * 100,
                                 minimum: 0.1,
                                 average: 1.1,
                                 maximum: 2.1,
@@ -635,6 +694,7 @@ await runAsync("Model: multiple ping targets update independently") {
     )
     let model = NetProbeModel(client: fake)
     model.pingTargetsInput = "one.example, two.example\none.example"
+    model.pingLimitEnabled = true
     model.pingCount = 4
     model.pingInterval = 0.2
 
@@ -718,6 +778,41 @@ await runAsync("Live integration: streaming ping emits packets while running") {
     }
 }
 
+await runAsync("Live integration: unlimited ping stops only when consumer cancels") {
+    let service = PingStreamService()
+    let stream = service.stream(
+        host: "127.0.0.1",
+        count: nil,
+        interval: 0.3
+    )
+    var samples = 0
+    var completed = false
+
+    do {
+        for try await event in stream {
+            switch event {
+            case .sample:
+                samples += 1
+                if samples == 2 {
+                    break
+                }
+            case .completed:
+                completed = true
+            case .timeout, .failed:
+                break
+            }
+            if samples == 2 {
+                break
+            }
+        }
+    } catch {
+        expect(false, "unlimited stream failed: \(error.localizedDescription)")
+    }
+
+    expect(samples == 2, "infinite stream emitted until consumer stopped")
+    expect(completed == false, "infinite ping has no automatic completion")
+}
+
 await runAsync("Live integration: TCP refusal on closed loopback port") {
     let service = SocketProbeService(timeoutSeconds: 0.6)
     let results = await service.probe(
@@ -775,7 +870,11 @@ await runAsync("Live integration: SMTP login accepted") {
             service: .smtp,
             security: .none,
             username: "demo@example.com",
-            password: "fixture-password"
+            password: "fixture-password",
+            options: ServiceAuthOptions(
+                smtpAuthIdentity: "sender@example.com",
+                loginMechanism: .login
+            )
         )
     )
 

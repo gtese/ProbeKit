@@ -197,28 +197,38 @@ public struct SocketProbeService: Sendable {
         let started = DispatchTime.now().uptimeNanoseconds
         var sawUnreachable = false
         var sawNoResponse = false
-        var outcomes: [UDPProbeOutcome] = []
+        var outcomes: [UDPAttempt] = []
+        let profile = UDPProbeCatalog.profile(for: port)
+        let payload = profile?.payload
+            ?? Array("NetProbe UDP probe v2\n".utf8)
 
         for endpoint in endpoints {
             outcomes.append(
                 endpoint.withAddress(port: port) { address in
                     probeUDP(
                         address: address,
+                        payload: payload,
                         timeoutMilliseconds: timeoutMilliseconds
                     )
                 }
             )
         }
 
-        for outcome in outcomes {
-            switch outcome {
+        for attempt in outcomes {
+            switch attempt.outcome {
             case .response:
+                let detail: String
+                if let profile {
+                    detail = "收到 \(profile.name) 协议响应（\(attempt.responseBytes ?? 0) 字节），确认服务可达。"
+                } else {
+                    detail = "收到远端 UDP 数据（\(attempt.responseBytes ?? 0) 字节），确认有服务响应。"
+                }
                 return result(
                     port: port,
                     transport: .udp,
                     outcome: .response,
                     latency: elapsedMilliseconds(since: started),
-                    detail: "收到远端 UDP 数据，确认有服务在响应。"
+                    detail: detail
                 )
             case .unreachable:
                 sawUnreachable = true
@@ -239,12 +249,15 @@ public struct SocketProbeService: Sendable {
             )
         }
         if sawNoResponse {
+            let detail = profile.map {
+                "已发送 \($0.name) 特征探测包，但超时内未收到响应；端口可能开放、静默或被过滤。"
+            } ?? "探测包已发送但未收到响应；端口可能开放、被过滤或服务选择静默。"
             return result(
                 port: port,
                 transport: .udp,
                 outcome: .noResponse,
                 latency: nil,
-                detail: "探测包已发送但未收到响应；端口可能开放、被过滤或服务选择静默。"
+                detail: detail
             )
         }
         return result(
@@ -353,15 +366,16 @@ public struct SocketProbeService: Sendable {
 
     private static func probeUDP(
         address: UnsafeMutablePointer<sockaddr>,
+        payload: [UInt8],
         timeoutMilliseconds: Int32
-    ) -> UDPProbeOutcome {
+    ) -> UDPAttempt {
         let descriptor = socket(
             Int32(address.pointee.sa_family),
             SOCK_DGRAM,
             IPPROTO_UDP
         )
         guard descriptor >= 0 else {
-            return .failed
+            return UDPAttempt(outcome: .failed, responseBytes: nil)
         }
         defer { close(descriptor) }
 
@@ -370,15 +384,17 @@ public struct SocketProbeService: Sendable {
             address,
             socklen_t(address.pointee.sa_len)
         ) == 0 else {
-            return .unreachable
+            return UDPAttempt(outcome: .unreachable, responseBytes: nil)
         }
 
-        let payload = Array("NetProbe probe\n".utf8)
         let sent = payload.withUnsafeBytes { buffer in
             Darwin.send(descriptor, buffer.baseAddress, payload.count, 0)
         }
         guard sent == payload.count else {
-            return errno == ECONNREFUSED ? .unreachable : .failed
+            return UDPAttempt(
+                outcome: errno == ECONNREFUSED ? .unreachable : .failed,
+                responseBytes: nil
+            )
         }
 
         var event = pollfd(
@@ -388,7 +404,7 @@ public struct SocketProbeService: Sendable {
         )
         let pollResult = Darwin.poll(&event, 1, timeoutMilliseconds)
         guard pollResult > 0 else {
-            return .noResponse
+            return UDPAttempt(outcome: .noResponse, responseBytes: nil)
         }
 
         var response = [UInt8](repeating: 0, count: 2048)
@@ -397,9 +413,12 @@ public struct SocketProbeService: Sendable {
             Darwin.recv(descriptor, buffer.baseAddress, responseCapacity, 0)
         }
         if received >= 0 {
-            return .response
+            return UDPAttempt(outcome: .response, responseBytes: received)
         }
-        return errno == ECONNREFUSED ? .unreachable : .failed
+        return UDPAttempt(
+            outcome: errno == ECONNREFUSED ? .unreachable : .failed,
+            responseBytes: nil
+        )
     }
 
     private static func classifyConnectError(_ code: Int32) -> TCPProbeOutcome {
@@ -445,6 +464,11 @@ public struct SocketProbeService: Sendable {
                 }
             }
         }
+    }
+
+    private struct UDPAttempt: Sendable {
+        let outcome: UDPProbeOutcome
+        let responseBytes: Int?
     }
 
     private static func result(

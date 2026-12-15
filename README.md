@@ -11,29 +11,36 @@ NetProbe 是一个原生 macOS 网络诊断工作台，用来回答几个常见�
 ## 界面预览
 
 <p align="center">
-  <img src="docs/images/netprobe-overview.png" alt="NetProbe 多目标实时 Ping 界面，显示目标进度、延迟、丢包率和逐包结果" width="100%">
+  <img src="docs/images/netprobe-overview.png" alt="NetProbe 多行多目标无限 Ping 界面，显示实时进度、延迟、丢包率和延迟曲线" width="100%">
 </p>
 
-Ping 主界面支持多地址并行测速，实时展示每个目标的进度、平均延迟、丢包率、抖动、延迟曲线和逐包 TTL。
+Ping 主界面使用真正的多行地址编辑区，默认无限发送，直到用户手动停止；多个目标并行实时展示进度、平均延迟、丢包率、抖动、延迟曲线和逐包 TTL。
 
 <p align="center">
-  <img src="docs/images/netprobe-ports.png" alt="NetProbe 端口界面，显示端口预设、FTP/SMTP/LDAP/IMAP/POP3 登录认证检测和探测结果" width="100%">
+  <img src="docs/images/netprobe-ports.png" alt="NetProbe 端口界面，显示常见、服务、1–1024、全端口、自定义和探测结果" width="100%">
 </p>
 
-端口页面提供常见、服务、1–1024、全端口和自定义探测选项，并可对 FTP、SMTP、LDAP、IMAP、POP3 执行真实凭据验证。
+端口页面提供常见、服务、1–1024、全端口和自定义探测选项；UDP 使用协议特征包提高有效响应率。
+
+<p align="center">
+  <img src="docs/images/netprobe-login.png" alt="NetProbe 独立登录检测页面，显示 LDAP 必填 Bind DN、密码以及可选 Base DN、搜索范围和过滤器" width="100%">
+</p>
+
+登录检测是独立页面，会依据 FTP、SMTP、LDAP、IMAP、POP3 的协议要求显示必填字段和专属可选参数。
 
 ## 下载 App
 
 - 最新安装包：[GitHub Releases](https://github.com/gtese/netprobe/releases/latest)
-- 当前版本：`0.3.0`，macOS 14 及以上，Apple Silicon（arm64）。
-- 下载 `NetProbe-0.3.0-macOS-arm64.zip`，解压后将 `NetProbe.app` 移到“应用程序”文件夹。
+- 当前版本：`0.4.0`，macOS 14 及以上，Apple Silicon（arm64）。
+- 下载 `NetProbe-0.4.0-macOS-arm64.zip`，解压后将 `NetProbe.app` 移到“应用程序”文件夹。
 - 当前构建使用本地 ad-hoc 签名，未经过 Apple 公证。首次启动若被系统拦截，请在 Finder 中右键应用并选择“打开”。
 
 ## 功能
 
 ### Ping
 
-- 默认每个地址发送 100 个 ICMP Echo，可设置为 1–1000 次。
+- 默认无限发送 ICMP Echo，直到点击取消或停止；可开启“限制次数”并设置为 1–1000 次。
+- 使用原生多行编辑区，支持每行一个地址，也支持逗号或分号分隔。
 - 每行、逗号或分号分隔多个地址，单次最多并行 Ping 8 个去重后的目标。
 - 每个响应或超时都会立即更新目标概览、统计指标、延迟曲线和最近逐包结果。
 - 可随时取消全部目标；已接收的数据会保留，并标记为“已取消”。
@@ -48,10 +55,14 @@ Ping 主界面支持多地址并行测速，实时展示每个目标的进度、
 - 1–1024 扫描全部知名端口；全端口扫描 1–65535，并只保留检测到的端口。
 - 全端口扫描使用 128 并发与流式结果；1–1024 使用 64 并发。
 - 自定义模式支持逗号列表和端口范围，例如 `22,80,443,8000-8010`，单次最多 256 个。
+- UDP 根据端口生成真实协议请求，覆盖 DNS、NTP、SNMP、STUN、TFTP、NetBIOS、mDNS、LLMNR、CoAP 和 Memcached。
 
-### 登录认证检测
+### 独立登录检测
 
+- 登录检测位于独立侧栏页面，主机地址沿用窗口右上角输入。
 - 支持 FTP、SMTP、LDAP、IMAP 和 POP3 的实际凭据验证。
+- 必填字段按协议显示，例如 LDAP 明确标注 Bind DN 和密码。
+- FTP 可选 ACCT；SMTP 可选 AUTH 机制与授权身份；LDAP 可选 Base DN、搜索范围、过滤器；IMAP 可选邮箱和认证机制；POP3 可选认证机制。
 - 可按服务自动选择 STARTTLS、隐式 TLS 或不加密连接，并验证服务器证书。
 - 支持 SMTP AUTH、FTP USER/PASS、LDAP BIND、IMAP LOGIN 与 POP3 USER/PASS。
 - 区分认证成功、凭据被拒绝、连接失败、超时和 TLS 证书错误。
@@ -75,7 +86,8 @@ macOS 自带 LDAP 客户端不提供 STARTTLS 升级。LDAP 默认验证 `389` �
 
 UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关闭：
 
-- **收到响应**：远端返回了 UDP 数据。
+- **协议级探测**：常见 UDP 端口不再发送通用文本，而是发送 DNS 查询、NTP 请求、SNMP GET、STUN Binding、TFTP RRQ、NetBIOS 查询等有效请求。
+- **收到响应**：远端返回对应协议数据，界面会显示协议名称与响应字节数。
 - **端口不可达**：收到 ICMP Port Unreachable 或对应 Socket 错误。
 - **无响应 / 无法确认**：探测包已发送，但端口可能开放、被过滤，或服务程序选择静默。
 - **探测失败**：域名解析、本地路由或发送失败。
@@ -117,13 +129,13 @@ UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关�
 ./script/test.sh
 ```
 
-测试由 `NetProbeTestRunner` 直接执行并返回非零退出码，不依赖 Xcode 或 Swift Testing 宏插件。当前包含 25 项测试：
+测试由 `NetProbeTestRunner` 直接执行并返回非零退出码，不依赖 Xcode 或 Swift Testing 宏插件。当前包含 28 项测试：
 
 - Ping、Traceroute、默认路由输出解析。
-- 多地址解析、去重、上限校验、实时逐包到达、取消状态与默认 100 包。
+- 多地址解析、去重、上限校验、实时逐包到达、无限运行与手动取消。
 - 端口表达式去重、范围与边界校验。
 - 常见、服务、1–1024 与全端口预设及全端口结果过滤。
-- UDP 结果语义与不可确认状态。
+- UDP 结果语义、协议特征载荷与不可确认状态。
 - SMTP 与 FTP 的本地认证成功、拒绝流程。
 - 服务认证的 TLS 策略、错误分类、结果脱敏与密码清除。
 - 模型运行、错误校验和结果保留。
@@ -139,6 +151,7 @@ UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关�
 - 自定义端口最多 256 个；全端口扫描耗时取决于目标网络、丢包和过滤规则。
 - 全端口 TCP 只列出握手成功的端口，被过滤的开放端口无法确认。
 - UDP 无响应时无法据此判断端口是否开放。
+- UDP 协议级探测覆盖常用可主动查询服务；对只接受特定应用载荷或不回复未知客户端的 UDP 服务，超时仍是无法确认。
 - LDAP STARTTLS 不受 macOS 自带 LDAP 客户端支持，请使用 LDAP 389 或 LDAPS 636。
 - 登录认证使用 macOS 自带 `/usr/bin/curl` 的 FTP、SMTP、LDAP、IMAP 与 POP3 协议实现。
 - 当前使用 ad-hoc 本地签名，不提供 Apple 公证安装包或 App Store 分发。

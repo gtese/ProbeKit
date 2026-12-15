@@ -33,7 +33,7 @@ struct PingView: View {
                     EmptyProbeView(
                         systemImage: "waveform.path.ecg",
                         title: "批量实时 Ping",
-                        detail: "每行输入一个域名或 IP，也可以使用逗号分隔。默认每个地址发送 100 个包，结果会逐包更新。"
+                        detail: "每行输入一个域名或 IP，也可以使用逗号分隔。默认无限发送直到手动停止，也可开启限制次数。"
                     )
                     .frame(minHeight: 380)
                 }
@@ -48,15 +48,30 @@ struct PingView: View {
                 Label("ICMP Echo", systemImage: "waveform.path.ecg")
                     .font(.callout.weight(.semibold))
                 Divider().frame(height: 18)
-                Stepper(
-                    "次数 \(model.pingCount)",
-                    value: Binding(
-                        get: { model.pingCount },
-                        set: { model.pingCount = $0 }
-                    ),
-                    in: 1...1_000
+                Toggle(
+                    "限制次数",
+                    isOn: Binding(
+                        get: { model.pingLimitEnabled },
+                        set: { model.pingLimitEnabled = $0 }
+                    )
                 )
-                .frame(width: 142)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                if model.pingLimitEnabled {
+                    Stepper(
+                        "次数 \(model.pingCount)",
+                        value: Binding(
+                            get: { model.pingCount },
+                            set: { model.pingCount = $0 }
+                        ),
+                        in: 1...1_000
+                    )
+                    .frame(width: 142)
+                } else {
+                    Label("无限运行，直到手动停止", systemImage: "infinity")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.blue)
+                }
                 Divider().frame(height: 18)
                 Label("间隔 1 秒", systemImage: "timer")
                     .foregroundStyle(.secondary)
@@ -66,23 +81,37 @@ struct PingView: View {
                     .foregroundStyle(.tertiary)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("目标地址")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                TextField(
-                    "每行一个地址，例如 1.1.1.1 或 example.com",
-                    text: Binding(
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("目标地址（每行一个）")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("支持换行、逗号或分号")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                ZStack(alignment: .topLeading) {
+                    if model.pingTargetsInput.isEmpty {
+                        Text("例如：\n1.1.1.1\nexample.com")
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 8)
+                            .allowsHitTesting(false)
+                    }
+                    TextEditor(
+                        text: Binding(
                         get: { model.pingTargetsInput },
                         set: { model.pingTargetsInput = $0 }
-                    ),
-                    axis: .vertical
-                )
-                .textFieldStyle(.plain)
-                .font(.system(.body, design: .monospaced))
-                .lineLimit(2...4)
+                        )
+                    )
+                    .font(.system(.body, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .frame(height: 74)
+                }
             }
-            .padding(10)
+            .padding(8)
             .background {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(Color(nsColor: .controlBackgroundColor))
@@ -92,7 +121,7 @@ struct PingView: View {
                     .strokeBorder(Color.primary.opacity(0.1))
             }
 
-            Text("支持换行、逗号或分号分隔；重复地址会自动去除，多个目标并行测速。")
+            Text("重复地址会自动去除，多个目标并行测速；默认无限发送，完整记录每个包的响应或超时。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -146,10 +175,6 @@ struct PingView: View {
     private func targetRunCard(_ run: PingTargetState) -> some View {
         let summary = run.result.summary
         let selected = selectedRun?.host == run.host
-        let progress = min(
-            Double(run.progress) / Double(max(run.targetCount, 1)),
-            1
-        )
 
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
@@ -165,12 +190,23 @@ struct PingView: View {
                     .foregroundStyle(statusColor(run.status))
             }
 
-            ProgressView(value: progress)
+            if let targetCount = run.targetCount {
+                ProgressView(
+                    value: min(Double(run.progress) / Double(max(targetCount, 1)), 1)
+                )
                 .progressViewStyle(.linear)
                 .tint(statusColor(run.status))
+            } else if run.status == .running || run.status == .queued {
+                ProgressView()
+                    .progressViewStyle(.linear)
+                    .tint(statusColor(run.status))
+            }
 
             HStack(spacing: 12) {
-                Text("\(run.progress) / \(run.targetCount)")
+                Text(
+                    run.targetCount.map { "\(run.progress) / \($0)" }
+                        ?? "\(run.progress) 包 · \(run.status == .cancelled ? "已停止" : "无限")"
+                )
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -211,7 +247,10 @@ struct PingView: View {
                 Text(statusTitle(run.status))
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(statusColor(run.status))
-                Text("\(run.progress) / \(run.targetCount)")
+                Text(
+                    run.targetCount.map { "\(run.progress) / \($0)" }
+                        ?? "\(run.progress) 包 · 无限"
+                )
                     .font(.system(.callout, design: .monospaced))
                     .foregroundStyle(.secondary)
             }

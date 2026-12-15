@@ -124,24 +124,15 @@ public enum PortCatalog {
         case .udp:
             [
                 .init(port: 53, name: "DNS"),
-                .init(port: 67, name: "DHCP 服务"),
-                .init(port: 68, name: "DHCP 客户端"),
                 .init(port: 69, name: "TFTP"),
                 .init(port: 123, name: "NTP"),
                 .init(port: 137, name: "NetBIOS 名称"),
-                .init(port: 138, name: "NetBIOS 数据报"),
                 .init(port: 161, name: "SNMP"),
-                .init(port: 162, name: "SNMP Trap"),
-                .init(port: 389, name: "LDAP"),
-                .init(port: 500, name: "IKE"),
-                .init(port: 514, name: "Syslog"),
-                .init(port: 520, name: "RIP"),
-                .init(port: 1194, name: "OpenVPN"),
-                .init(port: 1701, name: "L2TP"),
-                .init(port: 1900, name: "SSDP"),
-                .init(port: 4500, name: "IPsec NAT-T"),
+                .init(port: 3478, name: "STUN / TURN"),
                 .init(port: 5353, name: "mDNS"),
-                .init(port: 51820, name: "WireGuard")
+                .init(port: 5355, name: "LLMNR"),
+                .init(port: 5683, name: "CoAP"),
+                .init(port: 11211, name: "Memcached")
             ]
         }
     }
