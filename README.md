@@ -2,7 +2,7 @@
 
 NetProbe 是一个原生 macOS 网络诊断工作台，用来回答几个常见问题：
 
-- 到目标主机的延迟和丢包情况怎样？
+- 到多个目标主机的延迟和丢包情况怎样？
 - 指定端口能否建立 TCP 连接？
 - UDP 服务是否响应，还是只是静默？
 - 数据包经过哪些路由节点，默认网关是什么？
@@ -11,10 +11,10 @@ NetProbe 是一个原生 macOS 网络诊断工作台，用来回答几个常见�
 ## 界面预览
 
 <p align="center">
-  <img src="docs/images/netprobe-overview.png" alt="NetProbe Ping 主界面，显示延迟、丢包率、抖动和逐包结果" width="100%">
+  <img src="docs/images/netprobe-overview.png" alt="NetProbe 多目标实时 Ping 界面，显示目标进度、延迟、丢包率和逐包结果" width="100%">
 </p>
 
-Ping 主界面集中展示平均延迟、丢包率、延迟范围、抖动、延迟曲线和逐包 TTL。
+Ping 主界面支持多地址并行测速，实时展示每个目标的进度、平均延迟、丢包率、抖动、延迟曲线和逐包 TTL。
 
 <p align="center">
   <img src="docs/images/netprobe-ports.png" alt="NetProbe 端口界面，显示端口预设、FTP/SMTP/LDAP/IMAP/POP3 登录认证检测和探测结果" width="100%">
@@ -25,15 +25,18 @@ Ping 主界面集中展示平均延迟、丢包率、延迟范围、抖动、延
 ## 下载 App
 
 - 最新安装包：[GitHub Releases](https://github.com/gtese/netprobe/releases/latest)
-- 当前版本：`0.2.0`，macOS 14 及以上，Apple Silicon（arm64）。
-- 下载 `NetProbe-0.2.0-macOS-arm64.zip`，解压后将 `NetProbe.app` 移到“应用程序”文件夹。
+- 当前版本：`0.3.0`，macOS 14 及以上，Apple Silicon（arm64）。
+- 下载 `NetProbe-0.3.0-macOS-arm64.zip`，解压后将 `NetProbe.app` 移到“应用程序”文件夹。
 - 当前构建使用本地 ad-hoc 签名，未经过 Apple 公证。首次启动若被系统拦截，请在 Finder 中右键应用并选择“打开”。
 
 ## 功能
 
 ### Ping
 
-- 1–10 次 ICMP Echo。
+- 默认每个地址发送 100 个 ICMP Echo，可设置为 1–1000 次。
+- 每行、逗号或分号分隔多个地址，单次最多并行 Ping 8 个去重后的目标。
+- 每个响应或超时都会立即更新目标概览、统计指标、延迟曲线和最近逐包结果。
+- 可随时取消全部目标；已接收的数据会保留，并标记为“已取消”。
 - 平均延迟、丢包率、延迟范围、标准差。
 - 原生 Charts 延迟曲线与逐包序号、TTL、耗时。
 
@@ -114,9 +117,10 @@ UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关�
 ./script/test.sh
 ```
 
-测试由 `NetProbeTestRunner` 直接执行并返回非零退出码，不依赖 Xcode 或 Swift Testing 宏插件。当前包含 21 项测试：
+测试由 `NetProbeTestRunner` 直接执行并返回非零退出码，不依赖 Xcode 或 Swift Testing 宏插件。当前包含 25 项测试：
 
 - Ping、Traceroute、默认路由输出解析。
+- 多地址解析、去重、上限校验、实时逐包到达、取消状态与默认 100 包。
 - 端口表达式去重、范围与边界校验。
 - 常见、服务、1–1024 与全端口预设及全端口结果过滤。
 - UDP 结果语义与不可确认状态。
@@ -130,7 +134,7 @@ UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关�
 
 ## 限制
 
-- 每次运行只执行一个诊断任务，不支持后台定时监控或历史数据库。
+- 同一时间只运行一个诊断工具，不支持后台定时监控或历史数据库。
 - Traceroute 最多 20 跳，每跳发送 1 个探测。
 - 自定义端口最多 256 个；全端口扫描耗时取决于目标网络、丢包和过滤规则。
 - 全端口 TCP 只列出握手成功的端口，被过滤的开放端口无法确认。

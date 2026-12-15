@@ -11,8 +11,10 @@ public enum PortActivity: Equatable, Sendable {
 public final class NetProbeModel {
     public var selectedTool: DiagnosticTool = .ping
     public var targetHost = "1.1.1.1"
-    public var pingCount = 4
+    public var pingTargetsInput = "1.1.1.1"
+    public var pingCount = 100
     public var pingInterval = 1.0
+    public var selectedPingTarget: String?
     public var portMode: PortScanMode = .common
     public var portSpec = "22,80,443"
     public var transport: TransportProtocol = .tcp
@@ -28,7 +30,7 @@ public final class NetProbeModel {
     public private(set) var portActivity: PortActivity?
     public private(set) var interactionError: String?
 
-    public private(set) var pingResult: PingResult?
+    public private(set) var pingRuns: [PingTargetState] = []
     public private(set) var pingError: String?
 
     public private(set) var portResults: [PortProbeResult] = []
@@ -52,6 +54,10 @@ public final class NetProbeModel {
 
     public init(client: DiagnosticsClient = .live) {
         self.client = client
+    }
+
+    public var pingResult: PingResult? {
+        pingRuns.first?.result
     }
 
     public func startSelected() {
@@ -94,6 +100,11 @@ public final class NetProbeModel {
         let tool = selectedTool
         interactionError = nil
 
+        if tool == .ping {
+            await runPingBatch()
+            return
+        }
+
         if tool != .interfaces {
             guard let host = normalizedHost else {
                 interactionError = "请输入有效的主机名或 IP 地址，且不能以“-”开头。"
@@ -122,6 +133,126 @@ public final class NetProbeModel {
         return host
     }
 
+    private func runPingBatch() async {
+        let hosts: [String]
+        switch PingTargetParser.parse(pingTargetsInput) {
+        case let .success(values):
+            hosts = values
+        case let .failure(error):
+            interactionError = error.localizedDescription
+            return
+        }
+
+        let count = min(max(pingCount, 1), 1_000)
+        let interval = pingInterval
+        pingCount = count
+        pingError = nil
+        pingRuns = hosts.map {
+            PingTargetState(host: $0, targetCount: count)
+        }
+        selectedPingTarget = hosts.first
+        isRunning = true
+        activeTool = .ping
+        defer {
+            isRunning = false
+            activeTool = nil
+        }
+
+        await withTaskGroup(of: Void.self) { group in
+            for host in hosts {
+                group.addTask { [weak self] in
+                    await self?.runPingTarget(
+                        host,
+                        count: count,
+                        interval: interval
+                    )
+                }
+            }
+            await group.waitForAll()
+        }
+    }
+
+    private func runPingTarget(
+        _ host: String,
+        count: Int,
+        interval: Double
+    ) async {
+        guard let index = pingRuns.firstIndex(where: { $0.host == host }) else {
+            return
+        }
+        pingRuns[index].status = .running
+
+        do {
+            let events = client.pingStream(host, count, interval)
+            for try await event in events {
+                try Task.checkCancellation()
+                applyPingEvent(event, host: host)
+            }
+            if Task.isCancelled {
+                markPingCancelled(host)
+                return
+            }
+            if let finalIndex = pingRuns.firstIndex(where: { $0.host == host }),
+               pingRuns[finalIndex].status == .running {
+                pingRuns[finalIndex].status = .failed
+                pingRuns[finalIndex].errorMessage = "Ping 进程意外结束。"
+            }
+        } catch is CancellationError {
+            markPingCancelled(host)
+        } catch {
+            if let finalIndex = pingRuns.firstIndex(where: { $0.host == host }) {
+                pingRuns[finalIndex].status = .failed
+                pingRuns[finalIndex].errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func applyPingEvent(_ event: PingStreamEvent, host: String) {
+        guard let index = pingRuns.firstIndex(where: { $0.host == host }) else {
+            return
+        }
+
+        switch event {
+        case let .sample(sample):
+            pingRuns[index].samples.append(sample)
+            pingRuns[index].samples.sort { $0.sequence < $1.sequence }
+            pingRuns[index].progress = max(
+                pingRuns[index].progress,
+                sample.sequence + 1
+            )
+        case let .timeout(sequence):
+            if !pingRuns[index].timedOutSequences.contains(sequence) {
+                pingRuns[index].timedOutSequences.append(sequence)
+                pingRuns[index].timedOutSequences.sort()
+            }
+            pingRuns[index].progress = max(
+                pingRuns[index].progress,
+                sequence + 1
+            )
+        case let .completed(result):
+            pingRuns[index].samples = result.samples
+            pingRuns[index].summary = result.summary
+            pingRuns[index].progress = max(
+                pingRuns[index].progress,
+                result.summary?.transmitted
+                    ?? (result.samples.count + pingRuns[index].timedOutSequences.count)
+            )
+            pingRuns[index].status = .completed
+        case let .failed(message):
+            pingRuns[index].status = .failed
+            pingRuns[index].errorMessage = message
+        }
+    }
+
+    private func markPingCancelled(_ host: String) {
+        guard let index = pingRuns.firstIndex(where: { $0.host == host }),
+              pingRuns[index].status == .running
+                || pingRuns[index].status == .queued else {
+            return
+        }
+        pingRuns[index].status = .cancelled
+    }
+
     private func runHostTool(
         _ tool: DiagnosticTool,
         host: String
@@ -135,14 +266,6 @@ public final class NetProbeModel {
 
         do {
             switch tool {
-            case .ping:
-                pingError = nil
-                pingResult = nil
-                pingResult = try await client.ping(
-                    host,
-                    min(max(pingCount, 1), 20),
-                    pingInterval
-                )
             case .route:
                 routeError = nil
                 routingStateClear()

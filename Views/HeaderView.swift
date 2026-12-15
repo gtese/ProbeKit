@@ -26,7 +26,14 @@ struct HeaderView: View {
 
             Spacer()
 
-            if model.selectedTool != .interfaces {
+            if model.selectedTool == .ping {
+                Label("多目标实时 Ping", systemImage: "dot.radiowaves.left.and.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Color.primary.opacity(0.045), in: Capsule())
+            } else if model.selectedTool != .interfaces {
                 HStack(spacing: 8) {
                     Image(systemName: "globe")
                         .foregroundStyle(.secondary)

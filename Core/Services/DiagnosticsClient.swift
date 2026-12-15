@@ -2,6 +2,11 @@ import Foundation
 
 public struct DiagnosticsClient: Sendable {
     public typealias PingAction = @Sendable (String, Int, Double) async throws -> PingResult
+    public typealias PingStreamAction = @Sendable (
+        String,
+        Int,
+        Double
+    ) -> AsyncThrowingStream<PingStreamEvent, Error>
     public typealias PortAction = @Sendable (String, [UInt16], TransportProtocol, Double) async throws -> [PortProbeResult]
     public typealias PortStreamAction = @Sendable (
         String,
@@ -15,6 +20,7 @@ public struct DiagnosticsClient: Sendable {
     public typealias InterfaceAction = @Sendable () async -> [NetworkInterfaceInfo]
 
     public let ping: PingAction
+    public let pingStream: PingStreamAction
     public let ports: PortAction
     public let portStream: PortStreamAction
     public let serviceAuth: ServiceAuthAction
@@ -27,12 +33,33 @@ public struct DiagnosticsClient: Sendable {
         route: @escaping RouteAction,
         interfaces: @escaping InterfaceAction,
         portStream: PortStreamAction? = nil,
-        serviceAuth: ServiceAuthAction? = nil
+        serviceAuth: ServiceAuthAction? = nil,
+        pingStream: PingStreamAction? = nil
     ) {
         self.ping = ping
         self.ports = ports
         self.route = route
         self.interfaces = interfaces
+        if let pingStream {
+            self.pingStream = pingStream
+        } else {
+            self.pingStream = { host, count, interval in
+                AsyncThrowingStream { continuation in
+                    let task = Task {
+                        do {
+                            let result = try await ping(host, count, interval)
+                            continuation.yield(.completed(result))
+                            continuation.finish()
+                        } catch {
+                            continuation.finish(throwing: error)
+                        }
+                    }
+                    continuation.onTermination = { @Sendable _ in
+                        task.cancel()
+                    }
+                }
+            }
+        }
         if let portStream {
             self.portStream = portStream
         } else {
@@ -106,6 +133,13 @@ public struct DiagnosticsClient: Sendable {
             },
             serviceAuth: { request in
                 try await serviceAuth.probe(request)
+            },
+            pingStream: { host, count, interval in
+                PingStreamService().stream(
+                    host: host,
+                    count: count,
+                    interval: interval
+                )
             }
         )
     }()

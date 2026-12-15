@@ -314,6 +314,36 @@ run("Ping parser: total packet loss") {
     expect(summary?.average == nil, "average must be nil")
 }
 
+run("Ping parser: incremental line and timeout parsing") {
+    let sample = PingParser.parseSample(
+        "64 bytes from 1.1.1.1: icmp_seq=42 ttl=57 time=12.345 ms"
+    )
+    expect(sample?.sequence == 42, "sample sequence")
+    expect(sample?.milliseconds == 12.345, "sample latency")
+    expect(
+        PingParser.parseSequence("Request timeout for icmp_seq 17") == 17,
+        "timeout sequence"
+    )
+}
+
+run("Ping targets: multiline, deduplication, validation, and batch limit") {
+    let parsed = try? PingTargetParser.parse(
+        "1.1.1.1, example.com\n127.0.0.1; 1.1.1.1"
+    ).get()
+    expect(parsed == ["1.1.1.1", "example.com", "127.0.0.1"], "target order and deduplication")
+    expect((try? PingTargetParser.parse("   ").get()) == nil, "empty target rejected")
+    expect((try? PingTargetParser.parse("-bad-target").get()) == nil, "option-like target rejected")
+    expect(
+        (try? PingTargetParser.parse(
+            "1,2,3,4,5,6,7,8,9"
+        ).get()) == nil,
+        "more than eight targets rejected"
+    )
+
+    let model = NetProbeModel()
+    expect(model.pingCount == 100, "100 packets is the default")
+}
+
 run("Traceroute parser: hops, latency, and timeouts") {
     let output = """
     traceroute to 1.1.1.1 (1.1.1.1), 20 hops max, 52 byte packets
@@ -443,11 +473,13 @@ await runAsync("Model: ping result updates after a successful run") {
         interfaces: { [] }
     )
     let model = NetProbeModel(client: fake)
-    model.targetHost = "127.0.0.1"
+    model.pingTargetsInput = "127.0.0.1"
+    model.pingCount = 4
 
     await model.runSelected()
 
     expect(model.pingResult?.summary?.received == 1, "ping result")
+    expect(model.pingRuns.count == 1, "single target run")
     expect(model.isRunning == false, "run finished")
     expect(model.interactionError == nil, "no interaction error")
 }
@@ -460,6 +492,7 @@ await runAsync("Model: invalid host is rejected before starting") {
         interfaces: { [] }
     )
     let model = NetProbeModel(client: fake)
+    model.selectedTool = .route
     model.targetHost = "   "
 
     await model.runSelected()
@@ -560,6 +593,60 @@ await runAsync("Model: service authentication result and password clearing") {
     expect(model.serviceAuthResult?.detail.contains("temporary-password") == false, "password not retained")
 }
 
+await runAsync("Model: multiple ping targets update independently") {
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in throw ProbeError.message("legacy action must not run") },
+        ports: { _, _, _, _ in [] },
+        route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
+        interfaces: { [] },
+        pingStream: { _, count, _ in
+            AsyncThrowingStream { continuation in
+                let sampleCount = min(count, 3)
+                let samples = (0..<sampleCount).map {
+                    PingSample(
+                        sequence: $0,
+                        bytes: 64,
+                        ttl: 64,
+                        milliseconds: 0.1 + Double($0)
+                    )
+                }
+                for sample in samples {
+                    continuation.yield(.sample(sample))
+                }
+                continuation.yield(
+                    .completed(
+                        PingResult(
+                            samples: samples,
+                            summary: PingSummary(
+                                transmitted: count,
+                                received: samples.count,
+                                lossPercent: Double(count - samples.count) / Double(count) * 100,
+                                minimum: 0.1,
+                                average: 1.1,
+                                maximum: 2.1,
+                                standardDeviation: 0.8
+                            )
+                        )
+                    )
+                )
+                continuation.finish()
+            }
+        }
+    )
+    let model = NetProbeModel(client: fake)
+    model.pingTargetsInput = "one.example, two.example\none.example"
+    model.pingCount = 4
+    model.pingInterval = 0.2
+
+    await model.runSelected()
+
+    expect(model.pingRuns.map(\.host) == ["one.example", "two.example"], "deduplicated target runs")
+    expect(model.pingRuns.allSatisfy { $0.status == .completed }, "all targets completed")
+    expect(model.pingRuns.allSatisfy { $0.samples.count == 3 }, "each target has live samples")
+    expect(model.selectedPingTarget == "one.example", "first target selected")
+    expect(model.pingResult?.summary?.transmitted == 4, "single-result compatibility view")
+}
+
 await runAsync("Model: switching tools retains completed results") {
     let route = RouteSnapshot(
         hops: [RouteHop(number: 1, addresses: ["127.0.0.1"], rtts: [0.1], isTimeout: false)],
@@ -591,6 +678,44 @@ await runAsync("Live integration: loopback ping") {
     expect(result?.summary?.transmitted == 2, "two packets transmitted")
     expect(result?.summary?.received == 2, "two packets received")
     expect(result?.samples.count == 2, "two ping samples")
+}
+
+await runAsync("Live integration: streaming ping emits packets while running") {
+    let service = PingStreamService()
+    var samples: [PingSample] = []
+    var arrivalTimes: [Date] = []
+    var summary: PingSummary?
+
+    do {
+        for try await event in service.stream(
+            host: "127.0.0.1",
+            count: 3,
+            interval: 0.5
+        ) {
+            switch event {
+            case let .sample(sample):
+                samples.append(sample)
+                arrivalTimes.append(Date())
+            case let .completed(result):
+                summary = result.summary
+            case .timeout, .failed:
+                break
+            }
+        }
+    } catch {
+        expect(false, "stream failed: \(error.localizedDescription)")
+    }
+
+    expect(samples.count == 3, "three live samples")
+    expect(summary?.received == 3, "completed summary")
+    if let first = arrivalTimes.first, let last = arrivalTimes.last {
+        expect(
+            last.timeIntervalSince(first) >= 0.7,
+            "samples arrive over time instead of only after completion"
+        )
+    } else {
+        expect(false, "missing arrival timestamps")
+    }
 }
 
 await runAsync("Live integration: TCP refusal on closed loopback port") {
