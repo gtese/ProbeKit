@@ -5,6 +5,7 @@ NetProbe 是一个原生 macOS 网络诊断工作台，用来回答几个常见�
 - 到多个目标主机的延迟和丢包情况怎样？
 - 指定端口能否建立 TCP 连接？
 - UDP 服务是否响应，还是只是静默？
+- 域名、IP 和 ASN 的注册归属与联系信息是什么？
 - 数据包经过哪些路由节点，默认网关是什么？
 - 本机当前有哪些 IPv4/IPv6 接口？
 
@@ -31,8 +32,8 @@ Ping 主界面使用真正的多行地址编辑区，默认无限发送，直到
 ## 下载 App
 
 - 最新安装包：[GitHub Releases](https://github.com/gtese/netprobe/releases/latest)
-- 当前版本：`0.4.0`，macOS 14 及以上，Apple Silicon（arm64）。
-- 下载 `NetProbe-0.4.0-macOS-arm64.zip`，解压后将 `NetProbe.app` 移到“应用程序”文件夹。
+- 当前版本：`0.5.0`，macOS 14 及以上，Apple Silicon（arm64）。
+- 下载 `NetProbe-0.5.0-macOS-arm64.zip`，解压后将 `NetProbe.app` 移到“应用程序”文件夹。
 - 当前构建使用本地 ad-hoc 签名，未经过 Apple 公证。首次启动若被系统拦截，请在 Finder 中右键应用并选择“打开”。
 
 ## 功能
@@ -71,6 +72,15 @@ Ping 主界面使用真正的多行地址编辑区，默认无限发送，直到
 
 macOS 自带 LDAP 客户端不提供 STARTTLS 升级。LDAP 默认验证 `389` 明文绑定；需要加密时请使用 `LDAPS 636`。未加密连接会显示风险提示。
 
+### WHOIS
+
+- 独立 WHOIS 页面支持域名、IPv4、IPv6 和 ASN 查询，例如 `example.com`、`1.1.1.1`、`AS13335`。
+- 默认调用 macOS 自带 `/usr/bin/whois` 并跟随注册局引用；部分域名会自动补查注册商记录。
+- 可选填自定义 WHOIS 服务器，例如 `whois.verisign-grs.com`。
+- 摘要显示注册商、机构、创建/更新/到期时间、域名服务器、状态、网络范围、ASN、国家/地区和 Abuse 邮箱。
+- 保留原始 WHOIS 响应，支持文本选择和一键复制。
+- 查询会向公共 WHOIS 服务发送用户输入的目标；注册信息可能被隐私策略隐藏或存在缓存延迟。
+
 ### 路由
 
 - 默认网关、出口接口和 MTU。
@@ -97,7 +107,7 @@ UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关�
 - macOS 14 或更高版本。
 - Swift 6 工具链。
 - 无第三方运行时依赖。
-- 使用 macOS 自带的 `/sbin/ping`、`/usr/sbin/traceroute`、`/sbin/route` 和原生 POSIX Socket。
+- 使用 macOS 自带的 `/sbin/ping`、`/usr/sbin/traceroute`、`/sbin/route`、`/usr/bin/whois` 和原生 POSIX Socket。
 
 通常不需要以 root 身份运行应用。
 
@@ -129,9 +139,10 @@ UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关�
 ./script/test.sh
 ```
 
-测试由 `NetProbeTestRunner` 直接执行并返回非零退出码，不依赖 Xcode 或 Swift Testing 宏插件。当前包含 28 项测试：
+测试由 `NetProbeTestRunner` 直接执行并返回非零退出码，不依赖 Xcode 或 Swift Testing 宏插件。当前包含 32 项测试：
 
 - Ping、Traceroute、默认路由输出解析。
+- WHOIS 域名、IPv4、IPv6、ASN 分类，以及域名注册信息和 IP 网络归属解析。
 - 多地址解析、去重、上限校验、实时逐包到达、无限运行与手动取消。
 - 端口表达式去重、范围与边界校验。
 - 常见、服务、1–1024 与全端口预设及全端口结果过滤。
@@ -154,6 +165,7 @@ UDP 没有 TCP 式握手，因此不能把“超时”直接解释为端口关�
 - UDP 协议级探测覆盖常用可主动查询服务；对只接受特定应用载荷或不回复未知客户端的 UDP 服务，超时仍是无法确认。
 - LDAP STARTTLS 不受 macOS 自带 LDAP 客户端支持，请使用 LDAP 389 或 LDAPS 636。
 - 登录认证使用 macOS 自带 `/usr/bin/curl` 的 FTP、SMTP、LDAP、IMAP 与 POP3 协议实现。
+- WHOIS 数据由各注册局和区域互联网注册机构提供，可能被隐私保护、脱敏或存在缓存延迟。
 - 当前使用 ad-hoc 本地签名，不提供 Apple 公证安装包或 App Store 分发。
 - 没有遥测或云同步；目标地址只发送给用户主动探测的主机。
 

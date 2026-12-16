@@ -66,6 +66,7 @@ struct SidebarView: View {
         case .ping: .green
         case .ports: .blue
         case .serviceAuth: .teal
+        case .whois: .indigo
         case .route: .orange
         case .interfaces: .purple
         }

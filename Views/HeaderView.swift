@@ -38,7 +38,9 @@ struct HeaderView: View {
                     Image(systemName: "globe")
                         .foregroundStyle(.secondary)
                     TextField(
-                        "域名或 IP",
+                        model.selectedTool == .whois
+                            ? "域名、IP 或 ASN"
+                            : "域名或 IP",
                         text: Binding(
                             get: { model.targetHost },
                             set: { model.targetHost = $0 }
@@ -76,7 +78,11 @@ struct HeaderView: View {
                     } else {
                         Image(systemName: "play.fill")
                     }
-                    Text(model.isRunning ? "取消" : "开始探测")
+                    Text(
+                        model.isRunning
+                            ? "取消"
+                            : (model.selectedTool == .whois ? "开始查询" : "开始探测")
+                    )
                 }
                 .frame(minWidth: 86)
             }

@@ -378,6 +378,76 @@ run("Default route parser: gateway, interface, and MTU") {
     expect(route?.mtu == 1500, "mtu")
 }
 
+run("WHOIS query classifier: domain, IP, and ASN") {
+    expect(WhoisQueryClassifier.classify("example.com") == .domain, "domain")
+    expect(WhoisQueryClassifier.classify("1.1.1.1") == .ipv4, "IPv4")
+    expect(WhoisQueryClassifier.classify("2606:4700:4700::1111") == .ipv6, "IPv6")
+    expect(WhoisQueryClassifier.classify("AS13335") == .asn, "ASN")
+    expect(WhoisQueryClassifier.classify("13335") == .unknown, "number only")
+}
+
+run("WHOIS parser: domain registration fields") {
+    let output = """
+       Domain Name: EXAMPLE.COM
+       Registrar WHOIS Server: whois.example-registrar.com
+       Updated Date: 2026-01-02T03:04:05Z
+       Creation Date: 1995-08-14T04:00:00Z
+       Registry Expiry Date: 2027-08-13T04:00:00Z
+       Registrar: Example Registrar, Inc.
+       Registrar Abuse Contact Email: abuse@example-registrar.com
+       Domain Status: clientTransferProhibited https://icann.org/epp#clientTransferProhibited
+       Domain Status: clientDeleteProhibited
+       Name Server: NS1.EXAMPLE.COM.
+       Name Server: ns2.example.com
+       Registrant Organization: Example Organization
+       Registrant Country: US
+       Source: IANA
+    """
+    let record = WhoisParser.parse(query: "example.com", output: output)
+
+    expect(record.kind == .domain, "record kind")
+    expect(record.registrar == "Example Registrar, Inc.", "registrar")
+    expect(record.organization == "Example Organization", "organization")
+    expect(record.abuseEmail == "abuse@example-registrar.com", "abuse email")
+    expect(record.createdAt == "1995-08-14T04:00:00Z", "created date")
+    expect(record.expiresAt == "2027-08-13T04:00:00Z", "expiry date")
+    expect(record.country == "US", "country")
+    expect(record.nameServers == ["NS1.EXAMPLE.COM", "ns2.example.com"], "name servers")
+    expect(
+        record.statuses == ["clientTransferProhibited", "clientDeleteProhibited"],
+        "statuses"
+    )
+    expect(record.referralServer == "whois.example-registrar.com", "referral server")
+}
+
+run("WHOIS parser: IP network ownership and abuse contact") {
+    let output = """
+    inetnum:        1.0.0.0 - 1.255.255.255
+    source:         IANA
+    # whois.apnic.net
+    inetnum:        1.1.1.0 - 1.1.1.255
+    netname:        APNIC-LABS
+    country:        AU
+    org-name:       APNIC Research and Development
+    abuse-mailbox:  helpdesk@example.net
+    last-modified:  2023-04-26T22:57:58Z
+    route:          1.1.1.0/24
+    origin:         AS13335
+    source:         APNIC
+    """
+    let record = WhoisParser.parse(query: "1.1.1.1", output: output)
+
+    expect(record.kind == .ipv4, "IPv4 record")
+    expect(record.queriedServer == "whois.apnic.net", "detected server")
+    expect(record.networkRange == "1.1.1.0 - 1.1.1.255", "network range")
+    expect(record.networkName == "APNIC-LABS", "network name")
+    expect(record.organization == "APNIC Research and Development", "organization")
+    expect(record.country == "AU", "country")
+    expect(record.abuseEmail == "helpdesk@example.net", "abuse mailbox")
+    expect(record.asn == "AS13335", "origin ASN")
+    expect(record.updatedAt == "2023-04-26T22:57:58Z", "last modified")
+}
+
 run("Port specification: ranges, deduplication, and validation") {
     let parsed = try? PortSpecParser.parse("443,22,80,8000-8002,80").get()
     expect(parsed == [22, 80, 443, 8000, 8001, 8002], "range result")
@@ -705,6 +775,49 @@ await runAsync("Model: multiple ping targets update independently") {
     expect(model.pingRuns.allSatisfy { $0.samples.count == 3 }, "each target has live samples")
     expect(model.selectedPingTarget == "one.example", "first target selected")
     expect(model.pingResult?.summary?.transmitted == 4, "single-result compatibility view")
+}
+
+await runAsync("Model: WHOIS query uses optional server and stores record") {
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in PingResult(samples: [], summary: nil) },
+        ports: { _, _, _, _ in [] },
+        route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
+        interfaces: { [] },
+        whois: { query, server in
+            WhoisRecord(
+                query: query,
+                kind: .domain,
+                queriedServer: server.isEmpty ? "whois.example" : server,
+                referralServer: nil,
+                registrar: "Example Registrar",
+                organization: nil,
+                networkName: nil,
+                networkRange: nil,
+                asn: nil,
+                country: "US",
+                abuseEmail: nil,
+                createdAt: nil,
+                updatedAt: nil,
+                expiresAt: nil,
+                nameServers: [],
+                statuses: [],
+                source: "TEST",
+                rawText: "Domain Name: example.com"
+            )
+        }
+    )
+    let model = NetProbeModel(client: fake)
+    model.selectedTool = .whois
+    model.targetHost = "example.com"
+    model.whoisServer = "whois.test"
+
+    await model.runSelected()
+
+    expect(model.whoisRecord?.query == "example.com", "WHOIS query")
+    expect(model.whoisRecord?.queriedServer == "whois.test", "custom WHOIS server")
+    expect(model.whoisRecord?.registrar == "Example Registrar", "registrar")
+    expect(model.whoisError == nil, "no WHOIS error")
+    expect(model.isRunning == false, "WHOIS finished")
 }
 
 await runAsync("Model: switching tools retains completed results") {

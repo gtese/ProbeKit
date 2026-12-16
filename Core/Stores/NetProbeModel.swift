@@ -26,6 +26,7 @@ public final class NetProbeModel {
     public var serviceAuthPassword = ""
     public var serviceAuthClearsPassword = true
     public var serviceAuthOptions = ServiceAuthOptions()
+    public var whoisServer = ""
 
     public private(set) var isRunning = false
     public private(set) var activeTool: DiagnosticTool?
@@ -43,6 +44,9 @@ public final class NetProbeModel {
     public private(set) var portError: String?
     public private(set) var serviceAuthResult: ServiceAuthResult?
     public private(set) var serviceAuthError: String?
+
+    public private(set) var whoisRecord: WhoisRecord?
+    public private(set) var whoisError: String?
 
     public private(set) var routeHops: [RouteHop] = []
     public private(set) var defaultRoute: DefaultRoute?
@@ -277,6 +281,10 @@ public final class NetProbeModel {
 
         do {
             switch tool {
+            case .whois:
+                whoisError = nil
+                whoisRecord = nil
+                whoisRecord = try await client.whois(host, whoisServer)
             case .route:
                 routeError = nil
                 routingStateClear()
@@ -289,10 +297,13 @@ public final class NetProbeModel {
         } catch is CancellationError {
             return
         } catch {
-            if tool == .ping {
-                pingError = error.localizedDescription
-            } else {
+            switch tool {
+            case .whois:
+                whoisError = error.localizedDescription
+            case .route:
                 routeError = error.localizedDescription
+            default:
+                break
             }
         }
     }

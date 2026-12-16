@@ -29,6 +29,8 @@ struct MainWindowView: View {
             PortsView(model: model)
         case .serviceAuth:
             ServiceAuthView(model: model)
+        case .whois:
+            WhoisView(model: model)
         case .route:
             RouteView(model: model)
         case .interfaces:

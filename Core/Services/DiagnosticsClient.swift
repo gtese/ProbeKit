@@ -16,6 +16,7 @@ public struct DiagnosticsClient: Sendable {
         Int
     ) -> AsyncThrowingStream<PortProbeResult, Error>
     public typealias ServiceAuthAction = @Sendable (ServiceAuthRequest) async throws -> ServiceAuthResult
+    public typealias WhoisAction = @Sendable (String, String) async throws -> WhoisRecord
     public typealias RouteAction = @Sendable (String) async throws -> RouteSnapshot
     public typealias InterfaceAction = @Sendable () async -> [NetworkInterfaceInfo]
 
@@ -24,6 +25,7 @@ public struct DiagnosticsClient: Sendable {
     public let ports: PortAction
     public let portStream: PortStreamAction
     public let serviceAuth: ServiceAuthAction
+    public let whois: WhoisAction
     public let route: RouteAction
     public let interfaces: InterfaceAction
 
@@ -34,7 +36,8 @@ public struct DiagnosticsClient: Sendable {
         interfaces: @escaping InterfaceAction,
         portStream: PortStreamAction? = nil,
         serviceAuth: ServiceAuthAction? = nil,
-        pingStream: PingStreamAction? = nil
+        pingStream: PingStreamAction? = nil,
+        whois: WhoisAction? = nil
     ) {
         self.ping = ping
         self.ports = ports
@@ -90,12 +93,16 @@ public struct DiagnosticsClient: Sendable {
         self.serviceAuth = serviceAuth ?? { _ in
             throw ServiceAuthProbeError.message("服务认证检测尚未配置。")
         }
+        self.whois = whois ?? { _, _ in
+            throw ProbeError.message("WHOIS 服务尚未配置。")
+        }
     }
 
     public static let live: DiagnosticsClient = {
         let runner = CommandRunner()
         let sockets = SocketProbeService()
         let serviceAuth = ServiceAuthProbeService(runner: runner)
+        let whois = WhoisService(runner: runner)
         return DiagnosticsClient(
             ping: { host, count, interval in
                 try await PingService(runner: runner).run(
@@ -140,6 +147,9 @@ public struct DiagnosticsClient: Sendable {
                     count: count,
                     interval: interval
                 )
+            },
+            whois: { query, server in
+                try await whois.lookup(query: query, server: server)
             }
         )
     }()
