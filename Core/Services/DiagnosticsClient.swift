@@ -17,6 +17,9 @@ public struct DiagnosticsClient: Sendable {
     ) -> AsyncThrowingStream<PortProbeResult, Error>
     public typealias ServiceAuthAction = @Sendable (ServiceAuthRequest) async throws -> ServiceAuthResult
     public typealias WhoisAction = @Sendable (String, String) async throws -> WhoisRecord
+    public typealias SubnetScanAction = @Sendable (
+        SubnetScanRequest
+    ) -> AsyncThrowingStream<SubnetScanResult, Error>
     public typealias RouteAction = @Sendable (String) async throws -> RouteSnapshot
     public typealias InterfaceAction = @Sendable () async -> [NetworkInterfaceInfo]
 
@@ -26,6 +29,7 @@ public struct DiagnosticsClient: Sendable {
     public let portStream: PortStreamAction
     public let serviceAuth: ServiceAuthAction
     public let whois: WhoisAction
+    public let subnetScan: SubnetScanAction
     public let route: RouteAction
     public let interfaces: InterfaceAction
 
@@ -37,7 +41,8 @@ public struct DiagnosticsClient: Sendable {
         portStream: PortStreamAction? = nil,
         serviceAuth: ServiceAuthAction? = nil,
         pingStream: PingStreamAction? = nil,
-        whois: WhoisAction? = nil
+        whois: WhoisAction? = nil,
+        subnetScan: SubnetScanAction? = nil
     ) {
         self.ping = ping
         self.ports = ports
@@ -96,6 +101,11 @@ public struct DiagnosticsClient: Sendable {
         self.whois = whois ?? { _, _ in
             throw ProbeError.message("WHOIS 服务尚未配置。")
         }
+        self.subnetScan = subnetScan ?? { _ in
+            AsyncThrowingStream { continuation in
+                continuation.finish()
+            }
+        }
     }
 
     public static let live: DiagnosticsClient = {
@@ -103,6 +113,7 @@ public struct DiagnosticsClient: Sendable {
         let sockets = SocketProbeService()
         let serviceAuth = ServiceAuthProbeService(runner: runner)
         let whois = WhoisService(runner: runner)
+        let subnetScan = SubnetScanService()
         return DiagnosticsClient(
             ping: { host, count, interval in
                 try await PingService(runner: runner).run(
@@ -150,6 +161,9 @@ public struct DiagnosticsClient: Sendable {
             },
             whois: { query, server in
                 try await whois.lookup(query: query, server: server)
+            },
+            subnetScan: { request in
+                subnetScan.stream(request: request)
             }
         )
     }()

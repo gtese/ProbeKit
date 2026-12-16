@@ -31,6 +31,8 @@ struct MainWindowView: View {
             ServiceAuthView(model: model)
         case .whois:
             WhoisView(model: model)
+        case .subnet:
+            SubnetScanView(model: model)
         case .route:
             RouteView(model: model)
         case .interfaces:

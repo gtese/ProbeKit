@@ -33,6 +33,13 @@ struct HeaderView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(Color.primary.opacity(0.045), in: Capsule())
+            } else if model.selectedTool == .subnet {
+                Label("IPv4 网段探测", systemImage: "square.grid.3x3.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Color.primary.opacity(0.045), in: Capsule())
             } else if model.selectedTool != .interfaces {
                 HStack(spacing: 8) {
                     Image(systemName: "globe")
@@ -81,7 +88,11 @@ struct HeaderView: View {
                     Text(
                         model.isRunning
                             ? "取消"
-                            : (model.selectedTool == .whois ? "开始查询" : "开始探测")
+                            : (
+                                model.selectedTool == .whois
+                                    ? "开始查询"
+                                    : (model.selectedTool == .subnet ? "开始扫描" : "开始探测")
+                            )
                     )
                 }
                 .frame(minWidth: 86)

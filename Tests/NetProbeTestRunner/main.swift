@@ -448,6 +448,21 @@ run("WHOIS parser: IP network ownership and abuse contact") {
     expect(record.updatedAt == "2023-04-26T22:57:58Z", "last modified")
 }
 
+run("Subnet parser: CIDR, ranges, host limits, and broadcast exclusion") {
+    let slash30 = try? SubnetTargetParser.parse("192.168.1.0/30").get()
+    expect(slash30 == ["192.168.1.1", "192.168.1.2"], "/30 excludes network and broadcast")
+    let slash31 = try? SubnetTargetParser.parse("192.168.1.0/31").get()
+    expect(slash31 == ["192.168.1.0", "192.168.1.1"], "/31 includes both addresses")
+    let range = try? SubnetTargetParser.parse("10.0.0.10-10.0.0.12").get()
+    expect(range == ["10.0.0.10", "10.0.0.11", "10.0.0.12"], "address range")
+    expect((try? SubnetTargetParser.parse("10.0.0.1").get()) == ["10.0.0.1"], "single address")
+    expect((try? SubnetTargetParser.parse("192.168.1.2/30").get()) == slash30, "CIDR uses network base")
+    expect((try? SubnetTargetParser.parse("10.0.0.20-10.0.0.10").get()) == nil, "reversed range")
+    expect((try? SubnetTargetParser.parse("10.0.0.0/21").get()) == nil, "range over 1024 hosts")
+    expect((try? SubnetTargetParser.parse("0.0.0.0/0").get()) == nil, "whole IPv4 space rejected")
+    expect((try? SubnetTargetParser.parse("300.1.1.1").get()) == nil, "invalid IPv4")
+}
+
 run("Port specification: ranges, deduplication, and validation") {
     let parsed = try? PortSpecParser.parse("443,22,80,8000-8002,80").get()
     expect(parsed == [22, 80, 443, 8000, 8001, 8002], "range result")
@@ -820,6 +835,47 @@ await runAsync("Model: WHOIS query uses optional server and stores record") {
     expect(model.isRunning == false, "WHOIS finished")
 }
 
+await runAsync("Model: subnet scan updates detected and not-detected targets") {
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in PingResult(samples: [], summary: nil) },
+        ports: { _, _, _, _ in [] },
+        route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
+        interfaces: { [] },
+        subnetScan: { request in
+            AsyncThrowingStream { continuation in
+                for target in request.targets {
+                    let detected = target.hasSuffix(".1")
+                    continuation.yield(
+                        SubnetScanResult(
+                            address: target,
+                            detected: detected,
+                            openPorts: detected ? request.ports : [],
+                            latencyMilliseconds: detected ? 0.2 : nil,
+                            detail: detected ? "开放端口 80" : "未检测到开放端口"
+                        )
+                    )
+                }
+                continuation.finish()
+            }
+        }
+    )
+    let model = NetProbeModel(client: fake)
+    model.selectedTool = .subnet
+    model.subnetInput = "192.168.0.0/30"
+    model.subnetMode = .ports
+    model.subnetPortSpec = "80"
+
+    await model.runSelected()
+
+    expect(model.subnetTargets.map(\.address) == ["192.168.0.1", "192.168.0.2"], "subnet targets")
+    expect(model.subnetTargets[0].status == .detected, "open port target is detected")
+    expect(model.subnetTargets[1].status == .notDetected, "closed port target is not detected")
+    expect(model.subnetTargets[0].openPorts == [80], "open port stored")
+    expect(model.subnetProgress == 2, "subnet progress")
+    expect(model.lastSubnetMode == .ports, "last subnet mode")
+    expect(model.lastSubnetPorts == [80], "last subnet ports")
+}
+
 await runAsync("Model: switching tools retains completed results") {
     let route = RouteSnapshot(
         hops: [RouteHop(number: 1, addresses: ["127.0.0.1"], rtts: [0.1], isTimeout: false)],
@@ -924,6 +980,52 @@ await runAsync("Live integration: unlimited ping stops only when consumer cancel
 
     expect(samples == 2, "infinite stream emitted until consumer stopped")
     expect(completed == false, "infinite ping has no automatic completion")
+}
+
+await runAsync("Live integration: subnet ICMP discovers loopback") {
+    let service = SubnetScanService()
+    var results: [SubnetScanResult] = []
+    do {
+        for try await result in service.stream(
+            request: SubnetScanRequest(
+                targets: ["127.0.0.1"],
+                mode: .alive,
+                timeoutSeconds: 1
+            )
+        ) {
+            results.append(result)
+        }
+    } catch {
+        expect(false, "subnet alive scan failed: \(error.localizedDescription)")
+    }
+
+    expect(results.first?.detected == true, "loopback is alive")
+}
+
+await runAsync("Live integration: subnet port scan detects open TCP listener") {
+    guard let listener = openLoopbackListener() else {
+        expect(false, "could not start loopback listener")
+        return
+    }
+    let service = SubnetScanService()
+    var results: [SubnetScanResult] = []
+    do {
+        for try await result in service.stream(
+            request: SubnetScanRequest(
+                targets: ["127.0.0.1"],
+                mode: .ports,
+                ports: [1, listener.port],
+                timeoutSeconds: 0.6
+            )
+        ) {
+            results.append(result)
+        }
+    } catch {
+        expect(false, "subnet port scan failed: \(error.localizedDescription)")
+    }
+
+    expect(results.first?.detected == true, "listener port detected")
+    expect(results.first?.openPorts == [listener.port], "only open port listed")
 }
 
 await runAsync("Live integration: TCP refusal on closed loopback port") {

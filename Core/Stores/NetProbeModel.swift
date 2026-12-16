@@ -27,6 +27,9 @@ public final class NetProbeModel {
     public var serviceAuthClearsPassword = true
     public var serviceAuthOptions = ServiceAuthOptions()
     public var whoisServer = ""
+    public var subnetInput = "192.168.1.0/24"
+    public var subnetMode: SubnetScanMode = .alive
+    public var subnetPortSpec = "80"
 
     public private(set) var isRunning = false
     public private(set) var activeTool: DiagnosticTool?
@@ -47,6 +50,13 @@ public final class NetProbeModel {
 
     public private(set) var whoisRecord: WhoisRecord?
     public private(set) var whoisError: String?
+
+    public private(set) var subnetTargets: [SubnetTargetState] = []
+    public private(set) var subnetProgress = 0
+    public private(set) var subnetTargetCount = 0
+    public private(set) var lastSubnetMode: SubnetScanMode?
+    public private(set) var lastSubnetPorts: [UInt16] = []
+    public private(set) var subnetError: String?
 
     public private(set) var routeHops: [RouteHop] = []
     public private(set) var defaultRoute: DefaultRoute?
@@ -113,6 +123,10 @@ public final class NetProbeModel {
         }
         if tool == .serviceAuth {
             await runServiceAuth()
+            return
+        }
+        if tool == .subnet {
+            await runSubnetScan()
             return
         }
 
@@ -304,6 +318,96 @@ public final class NetProbeModel {
                 routeError = error.localizedDescription
             default:
                 break
+            }
+        }
+    }
+
+    private func runSubnetScan() async {
+        let targets: [String]
+        switch SubnetTargetParser.parse(subnetInput) {
+        case let .success(values):
+            targets = values
+        case let .failure(error):
+            subnetError = error.localizedDescription
+            return
+        }
+
+        let mode = subnetMode
+        let ports: [UInt16]
+        switch mode {
+        case .alive:
+            ports = []
+        case .ports:
+            switch PortSpecParser.parse(subnetPortSpec) {
+            case let .success(values):
+                guard values.count <= SubnetTargetParser.maximumPorts else {
+                    subnetError = "网段端口扫描单次最多支持 \(SubnetTargetParser.maximumPorts) 个端口。"
+                    return
+                }
+                ports = values
+            case let .failure(error):
+                subnetError = error.description
+                return
+            }
+        }
+
+        subnetError = nil
+        subnetTargets = targets.map { SubnetTargetState(address: $0) }
+        subnetProgress = 0
+        subnetTargetCount = targets.count
+        lastSubnetMode = mode
+        lastSubnetPorts = ports
+        isRunning = true
+        activeTool = .subnet
+        defer {
+            isRunning = false
+            activeTool = nil
+            markUnfinishedSubnetTargetsCancelled()
+        }
+
+        let request = SubnetScanRequest(
+            targets: targets,
+            mode: mode,
+            ports: ports,
+            timeoutSeconds: mode == .alive ? 1.0 : 0.6
+        )
+
+        do {
+            for try await result in client.subnetScan(request) {
+                try Task.checkCancellation()
+                applySubnetResult(result)
+                subnetProgress += 1
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            subnetError = error.localizedDescription
+        }
+    }
+
+    private func applySubnetResult(_ result: SubnetScanResult) {
+        guard let index = subnetTargets.firstIndex(where: {
+            $0.address == result.address
+        }) else {
+            return
+        }
+        subnetTargets[index].status = result.detected
+            ? .detected
+            : .notDetected
+        subnetTargets[index].openPorts = result.openPorts
+        subnetTargets[index].latencyMilliseconds = result.latencyMilliseconds
+        subnetTargets[index].detail = result.detail
+    }
+
+    private func markUnfinishedSubnetTargetsCancelled() {
+        guard subnetProgress < subnetTargetCount else {
+            return
+        }
+        for index in subnetTargets.indices {
+            if subnetTargets[index].status == .pending
+                || subnetTargets[index].status == .scanning {
+                subnetTargets[index].status = .cancelled
+                subnetTargets[index].detail = "已取消"
             }
         }
     }
