@@ -1,6 +1,6 @@
 # ProbeKit
 
-原生 macOS 网络诊断工作台，由 **Linyiyao** 开发维护。所有诊断能力集中在一个界面，支持中文和 English 即时切换。
+原生 macOS 网络诊断工作台，由 **Deepseek** 开发维护。所有诊断能力集中在一个界面，支持中文和 English 即时切换。
 
 ## 功能总览
 
@@ -155,7 +155,7 @@
 
 ## 作者
 
-**Linyiyao**
+**Deepseek**
 
 - GitHub：https://github.com/gtese
 - 项目仓库：https://github.com/gtese/ProbeKit
