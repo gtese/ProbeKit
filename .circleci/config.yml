@@ -1,0 +1,47 @@
+version: 2.1
+
+jobs:
+  build-test-package:
+    macos:
+      xcode: 16.2.0
+    resource_class: macos.m1.medium.gen1
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - mac-network-tool-build-v1-{{ checksum "Package.swift" }}
+            - mac-network-tool-build-v1-
+      - run:
+          name: Show Swift version
+          command: swift --version
+      - run:
+          name: Run test suite
+          command: ./script/test.sh
+      - run:
+          name: Build application
+          command: swift build
+      - run:
+          name: Build signed release archive
+          command: ./script/build_and_run.sh --package
+      - run:
+          name: Verify release archive
+          command: |
+            artifact="dist/MacNetworkTool-1.0.0-macOS-arm64.zip"
+            test -f "$artifact"
+            verify_dir="$(mktemp -d)"
+            /usr/bin/ditto -x -k "$artifact" "$verify_dir"
+            /usr/bin/codesign --verify --deep --strict "$verify_dir/Mac Network Tool.app"
+            /usr/bin/plutil -lint "$verify_dir/Mac Network Tool.app/Contents/Info.plist"
+            shasum -a 256 "$artifact"
+      - save_cache:
+          paths:
+            - .build
+          key: mac-network-tool-build-v1-{{ checksum "Package.swift" }}
+      - store_artifacts:
+          path: dist/MacNetworkTool-1.0.0-macOS-arm64.zip
+          destination: release
+
+workflows:
+  verify:
+    jobs:
+      - build-test-package

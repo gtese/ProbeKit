@@ -11,11 +11,11 @@ public enum PortScanMode: String, CaseIterable, Identifiable, Codable, Sendable 
 
     public var title: String {
         switch self {
-        case .common: "常见"
-        case .services: "服务"
+        case .common: L10n.t("常见", "Common")
+        case .services: L10n.t("服务", "Services")
         case .wellKnown: "1–1024"
-        case .all: "全端口"
-        case .custom: "自定义"
+        case .all: L10n.t("全端口", "All")
+        case .custom: L10n.t("自定义", "Custom")
         }
     }
 }

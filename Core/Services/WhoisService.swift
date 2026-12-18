@@ -45,7 +45,7 @@ public struct WhoisService: Sendable {
 
         let raw = output.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else {
-            throw ProbeError.message("WHOIS 服务器未返回内容。")
+            throw ProbeError.message(L10n.t("WHOIS 服务器未返回内容。", "The WHOIS server returned no content."))
         }
         return WhoisParser.parse(
             query: query,
@@ -62,7 +62,7 @@ public struct WhoisService: Sendable {
             !query.contains(where: \.isWhitespace),
             !query.contains(where: { "/?#@\"\\".contains($0) })
         else {
-            throw ProbeError.message("请输入有效的域名、IP 地址或 ASN。")
+            throw ProbeError.message(L10n.t("请输入有效的域名、IP 地址或 ASN。", "Enter a valid domain, IP address or ASN."))
         }
 
         let kind = WhoisQueryClassifier.classify(query)
@@ -78,7 +78,7 @@ public struct WhoisService: Sendable {
             break
         }
         guard !query.isEmpty else {
-            throw ProbeError.message("请输入有效的域名、IP 地址或 ASN。")
+            throw ProbeError.message(L10n.t("请输入有效的域名、IP 地址或 ASN。", "Enter a valid domain, IP address or ASN."))
         }
         return query
     }
@@ -93,7 +93,7 @@ public struct WhoisService: Sendable {
             !server.contains(where: \.isWhitespace),
             !server.contains(where: { "/?#@\"\\".contains($0) })
         else {
-            throw ProbeError.message("自定义 WHOIS 服务器主机名无效。")
+            throw ProbeError.message(L10n.t("自定义 WHOIS 服务器主机名无效。", "Invalid custom WHOIS server hostname."))
         }
         return server
     }
@@ -131,7 +131,7 @@ public struct WhoisService: Sendable {
     private static func errorMessage(_ stderr: String, status: Int32) -> String {
         let detail = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
         if detail.isEmpty {
-            return "WHOIS 查询失败（退出码 \(status)）。"
+            return L10n.t("WHOIS 查询失败（退出码 \(status)）。", "WHOIS lookup failed (exit \(status)).")
         }
         return detail
     }

@@ -1,8 +1,8 @@
-import NetProbeCore
+import MacNetworkToolCore
 import SwiftUI
 
 struct ServiceAuthView: View {
-    let model: NetProbeModel
+    let model: MacNetworkToolModel
 
     private var isAuthenticating: Bool {
         model.isRunning && model.activeTool == .serviceAuth
@@ -57,7 +57,7 @@ struct ServiceAuthView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     TextField(
-                        "端口",
+                        L10n.t("端口", "Port"),
                         text: Binding(
                             get: { String(model.serviceAuthPort) },
                             set: { model.serviceAuthPort = Int($0) ?? 0 }
@@ -143,7 +143,7 @@ struct ServiceAuthView: View {
                         .foregroundStyle(.secondary)
                     HStack(spacing: 6) {
                         SecureField(
-                            "协议密码",
+                            L10n.t("协议密码", "Protocol password"),
                             text: Binding(
                                 get: { model.serviceAuthPassword },
                                 set: { model.serviceAuthPassword = $0 }
@@ -159,13 +159,13 @@ struct ServiceAuthView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
-                        .help("清除密码")
+                        .help(L10n.t("清除密码", "Clear password"))
                     }
                 }
             }
 
             Toggle(
-                "检测完成后立即清除密码",
+                L10n.t("检测完成后立即清除密码", "Clear password after check"),
                 isOn: Binding(
                     get: { model.serviceAuthClearsPassword },
                     set: { model.serviceAuthClearsPassword = $0 }
@@ -421,7 +421,7 @@ struct ServiceAuthView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             TextField(
-                placeholder,
+                L10n.translate(placeholder),
                 text: Binding(
                     get: { model.serviceAuthOptions[keyPath: keyPath] },
                     set: { model.serviceAuthOptions[keyPath: keyPath] = $0 }

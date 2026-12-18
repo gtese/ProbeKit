@@ -151,7 +151,7 @@ public struct SocketProbeService: Sendable {
                     transport: .tcp,
                     outcome: .open,
                     latency: elapsedMilliseconds(since: started),
-                    detail: "TCP 三次握手成功，端口正在监听。"
+                    detail: L10n.t("TCP 三次握手成功，端口正在监听。", "TCP handshake succeeded; the port is listening.")
                 )
             case .refused:
                 sawRefused = true
@@ -168,7 +168,7 @@ public struct SocketProbeService: Sendable {
                 transport: .tcp,
                 outcome: .refused,
                 latency: elapsedMilliseconds(since: started),
-                detail: "目标主机拒绝连接，端口未监听。"
+                detail: L10n.t("目标主机拒绝连接，端口未监听。", "The target refused the connection; no listener is present.")
             )
         }
         if sawUnreachable {
@@ -177,7 +177,7 @@ public struct SocketProbeService: Sendable {
                 transport: .tcp,
                 outcome: TCPProbeOutcome.unreachable,
                 latency: elapsedMilliseconds(since: started),
-                detail: "本机或网络返回“主机/网络不可达”。"
+                detail: L10n.t("本机或网络返回“主机/网络不可达”。", "Local host or network returned host/network unreachable.")
             )
         }
         return result(
@@ -185,7 +185,7 @@ public struct SocketProbeService: Sendable {
             transport: .tcp,
             outcome: .timeout,
             latency: nil,
-            detail: "等待超时，端口可能被防火墙过滤。"
+            detail: L10n.t("等待超时，端口可能被防火墙过滤。", "Timed out; the port may be filtered by a firewall.")
         )
     }
 
@@ -200,7 +200,7 @@ public struct SocketProbeService: Sendable {
         var outcomes: [UDPAttempt] = []
         let profile = UDPProbeCatalog.profile(for: port)
         let payload = profile?.payload
-            ?? Array("NetProbe UDP probe v2\n".utf8)
+            ?? Array("MacNetworkTool UDP probe v2\n".utf8)
 
         for endpoint in endpoints {
             outcomes.append(
@@ -219,9 +219,15 @@ public struct SocketProbeService: Sendable {
             case .response:
                 let detail: String
                 if let profile {
-                    detail = "收到 \(profile.name) 协议响应（\(attempt.responseBytes ?? 0) 字节），确认服务可达。"
+                    detail = L10n.t(
+                        "收到 \(profile.name) 协议响应（\(attempt.responseBytes ?? 0) 字节），确认服务可达。",
+                        "Received a \(profile.name) response (\(attempt.responseBytes ?? 0) bytes); the service is reachable."
+                    )
                 } else {
-                    detail = "收到远端 UDP 数据（\(attempt.responseBytes ?? 0) 字节），确认有服务响应。"
+                    detail = L10n.t(
+                        "收到远端 UDP 数据（\(attempt.responseBytes ?? 0) 字节），确认有服务响应。",
+                        "Received \(attempt.responseBytes ?? 0) bytes of UDP data; a service responded."
+                    )
                 }
                 return result(
                     port: port,
@@ -245,13 +251,19 @@ public struct SocketProbeService: Sendable {
                 transport: .udp,
                 outcome: UDPProbeOutcome.unreachable,
                 latency: elapsedMilliseconds(since: started),
-                detail: "收到 ICMP 端口不可达或连接错误。"
+                detail: L10n.t("收到 ICMP 端口不可达或连接错误。", "Received ICMP port unreachable or a socket connection error.")
             )
         }
         if sawNoResponse {
             let detail = profile.map {
-                "已发送 \($0.name) 特征探测包，但超时内未收到响应；端口可能开放、静默或被过滤。"
-            } ?? "探测包已发送但未收到响应；端口可能开放、被过滤或服务选择静默。"
+                L10n.t(
+                    "已发送 \($0.name) 特征探测包，但超时内未收到响应；端口可能开放、静默或被过滤。",
+                    "Sent a \($0.name) probe but received no reply before timeout; the port may be open, silent or filtered."
+                )
+            } ?? L10n.t(
+                "探测包已发送但未收到响应；端口可能开放、被过滤或服务选择静默。",
+                "The probe was sent but no reply arrived; the port may be open, filtered or intentionally silent."
+            )
             return result(
                 port: port,
                 transport: .udp,
@@ -265,7 +277,7 @@ public struct SocketProbeService: Sendable {
             transport: .udp,
             outcome: .failed,
             latency: nil,
-            detail: "无法解析主机、建立本地路由或发送探测包。"
+            detail: L10n.t("无法解析主机、建立本地路由或发送探测包。", "Could not resolve the host, establish a route or send the probe.")
         )
     }
 

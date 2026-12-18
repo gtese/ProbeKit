@@ -1,10 +1,10 @@
-# NetProbe 设计说明
+# Mac Network Tool 设计说明
 
 日期：2026-12-14
 
 ## 目标
 
-NetProbe 是一个原生 macOS 网络诊断应用。用户输入主机名或 IP 后，可以在一个窗口内完成 ICMP Ping、TCP/UDP 端口探测、Traceroute 路由分析和本机网络接口查看。
+Mac Network Tool 是一个由 Linyiyao 开发的原生 macOS 网络诊断应用。用户可以在一个中英文双语窗口中完成 ICMP Ping、TCP/UDP 端口探测、登录检测、WHOIS、DNS、IP 归属地、网段扫描、Traceroute 和本机网络查看。
 
 ## 首版范围
 
@@ -14,6 +14,10 @@ NetProbe 是一个原生 macOS 网络诊断应用。用户输入主机名或 IP 
 - 批量 Ping：使用多行编辑区，支持最多 8 个地址并行运行；默认无限发送，可选限制 1–1000 个包，逐行解析系统 ping 输出并实时更新目标进度和逐包结果。
 - WHOIS：支持域名、IPv4、IPv6、ASN 和自定义 WHOIS 服务器，解析注册商、网络归属、日期、域名服务器、状态与 Abuse 联系人，并保留原始响应。
 - 网段扫描：支持 IPv4 CIDR 和地址范围，最多 1024 个地址；提供 ICMP 存活与指定 TCP 端口开放两种模式，检测到显示绿色，未检测到显示灰色。
+- 域名解析：支持 A、AAAA、CNAME、MX、NS、TXT；标准递归与权威直连（RD=0、随机 ID、0x20 大小写随机化）模式，以及 30 秒/5 分钟/30 分钟长时间观测。
+- IP 归属地：使用免费无密钥 HTTPS 引擎 ipwho.is，失败回退 ipapi.co。
+- 本机公网 IP：使用 api.ipify.org，失败回退 api64.ipify.org。
+- 双语与作者：中文/English 即时切换；侧栏与元数据显示作者 Linyiyao。
 - TCP：区分开放、超时/过滤、拒绝或不可达。
 - UDP：按端口发送 DNS、NTP、SNMP、STUN、TFTP、NetBIOS、mDNS、LLMNR、CoAP、Memcached 等协议级探测包，并区分收到响应、端口不可达、无响应/无法确认、发送失败。
 - 路由：默认网关、出口接口以及最多 20 跳的 Traceroute。
@@ -30,9 +34,11 @@ NetProbe 是一个原生 macOS 网络诊断应用。用户输入主机名或 IP 
 2. 端口与协议
 3. 登录检测
 4. WHOIS
-5. 网段扫描
-6. 路由
-7. 本机网络
+5. 域名解析
+6. IP 归属地
+7. 网段扫描
+8. 路由
+9. 本机网络
 
 顶部统一显示目标主机与运行/取消按钮。每个详情页独立保留最近一次结果，切换页面不会丢失。
 
@@ -82,5 +88,5 @@ UDP 没有握手，因此超时不能证明端口关闭。结果定义：
 
 ## 构建
 
-SwiftPM 构建并由 `script/build_and_run.sh` 生成 `dist/NetProbe.app`，使用 ad-hoc 本地签名。当前环境只有 Command Line Tools，且 Swift Testing 宏插件在该环境不稳定，因此测试使用独立的 `NetProbeTestRunner` 可执行目标；它直接链接 `NetProbeCore` 并返回明确退出码。
+SwiftPM 构建并由 `script/build_and_run.sh` 生成 `dist/Mac Network Tool.app`，使用 ad-hoc 本地签名。当前环境只有 Command Line Tools，且 Swift Testing 宏插件在该环境不稳定，因此测试使用独立的 `MacNetworkToolTestRunner` 可执行目标；它直接链接 `MacNetworkToolCore` 并返回明确退出码。
 

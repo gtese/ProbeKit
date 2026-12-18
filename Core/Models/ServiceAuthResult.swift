@@ -21,19 +21,19 @@ public enum AuthenticatedService: String, CaseIterable, Identifiable, Codable, S
 
     public var usernamePlaceholder: String {
         switch self {
-        case .ftp: "FTP 用户名"
-        case .smtp, .imap, .pop3: "用户名或邮箱"
-        case .ldap: "Bind DN，例如 cn=admin,dc=example,dc=com"
+        case .ftp: L10n.t("FTP 用户名", "FTP username")
+        case .smtp, .imap, .pop3: L10n.t("用户名或邮箱", "Username or email")
+        case .ldap: L10n.t("Bind DN，例如 cn=admin,dc=example,dc=com", "Bind DN, e.g. cn=admin,dc=example,dc=com")
         }
     }
 
     public var detail: String {
         switch self {
-        case .ftp: "USER / PASS 登录验证"
-        case .smtp: "EHLO 与 SMTP AUTH 验证"
-        case .ldap: "LDAP BIND 凭据验证"
-        case .imap: "LOGIN 凭据验证"
-        case .pop3: "USER / PASS 凭据验证"
+        case .ftp: L10n.t("USER / PASS 登录验证", "USER / PASS login check")
+        case .smtp: L10n.t("EHLO 与 SMTP AUTH 验证", "EHLO and SMTP AUTH check")
+        case .ldap: L10n.t("LDAP BIND 凭据验证", "LDAP BIND credential check")
+        case .imap: L10n.t("LOGIN 凭据验证", "LOGIN credential check")
+        case .pop3: L10n.t("USER / PASS 凭据验证", "USER / PASS credential check")
         }
     }
 }
@@ -48,10 +48,10 @@ public enum ServiceSecurityPolicy: String, CaseIterable, Identifiable, Codable, 
 
     public var title: String {
         switch self {
-        case .automatic: "自动"
-        case .none: "不加密"
+        case .automatic: L10n.t("自动", "Auto")
+        case .none: L10n.t("不加密", "Plain")
         case .startTLS: "STARTTLS"
-        case .implicitTLS: "隐式 TLS"
+        case .implicitTLS: L10n.t("隐式 TLS", "Implicit TLS")
         }
     }
 
@@ -83,7 +83,7 @@ public enum ServiceAuthMechanism: String, CaseIterable, Identifiable, Codable, S
 
     public var title: String {
         switch self {
-        case .automatic: "自动协商"
+        case .automatic: L10n.t("自动协商", "Negotiate")
         case .plain: "PLAIN"
         case .login: "LOGIN"
         case .cramMD5: "CRAM-MD5"
@@ -109,9 +109,9 @@ public enum LDAPSearchScope: String, CaseIterable, Identifiable, Codable, Sendab
 
     public var title: String {
         switch self {
-        case .base: "Base（仅基准对象）"
-        case .one: "One（下一层）"
-        case .sub: "Sub（整棵子树）"
+        case .base: L10n.t("Base（仅基准对象）", "Base (object only)")
+        case .one: L10n.t("One（下一层）", "One (one level)")
+        case .sub: L10n.t("Sub（整棵子树）", "Sub (whole subtree)")
         }
     }
 }
@@ -182,12 +182,12 @@ public enum ServiceAuthOutcome: String, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .authenticated: "认证成功"
-        case .rejected: "凭据被拒绝"
-        case .unreachable: "无法连接"
-        case .timeout: "连接超时"
-        case .tlsFailure: "TLS 失败"
-        case .failed: "检测失败"
+        case .authenticated: L10n.t("认证成功", "Authenticated")
+        case .rejected: L10n.t("凭据被拒绝", "Credentials rejected")
+        case .unreachable: L10n.t("无法连接", "Cannot connect")
+        case .timeout: L10n.t("连接超时", "Connection timed out")
+        case .tlsFailure: L10n.t("TLS 失败", "TLS failure")
+        case .failed: L10n.t("检测失败", "Check failed")
         }
     }
 

@@ -89,7 +89,7 @@ public struct SubnetScanService: Sendable {
                         detected: true,
                         openPorts: [],
                         latencyMilliseconds: latency,
-                        detail: "ICMP 响应"
+                        detail: L10n.t("ICMP 响应", "ICMP reply")
                     )
                 case .failed:
                     break
@@ -106,7 +106,7 @@ public struct SubnetScanService: Sendable {
             detected: false,
             openPorts: [],
             latencyMilliseconds: nil,
-            detail: "未收到 ICMP 响应"
+            detail: L10n.t("未收到 ICMP 响应", "No ICMP reply")
         )
     }
 
@@ -121,7 +121,7 @@ public struct SubnetScanService: Sendable {
                 detected: false,
                 openPorts: [],
                 latencyMilliseconds: nil,
-                detail: "未指定端口"
+                detail: L10n.t("未指定端口", "No port specified")
             )
         }
 
@@ -145,8 +145,8 @@ public struct SubnetScanService: Sendable {
             openPorts: openPorts,
             latencyMilliseconds: latencies.min(),
             detail: openPorts.isEmpty
-                ? "未检测到开放端口"
-                : "开放端口 " + openPorts.map(String.init).joined(separator: ", ")
+                ? L10n.t("未检测到开放端口", "No open ports detected")
+                : L10n.t("开放端口 ", "Open ports ") + openPorts.map(String.init).joined(separator: ", ")
         )
     }
 }

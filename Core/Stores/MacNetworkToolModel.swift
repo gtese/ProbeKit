@@ -8,7 +8,8 @@ public enum PortActivity: Equatable, Sendable {
 
 @MainActor
 @Observable
-public final class NetProbeModel {
+public final class MacNetworkToolModel {
+    public var language: AppLanguage = L10n.language
     public var selectedTool: DiagnosticTool = .ping
     public var targetHost = "1.1.1.1"
     public var pingTargetsInput = "1.1.1.1"
@@ -30,6 +31,9 @@ public final class NetProbeModel {
     public var subnetInput = "192.168.1.0/24"
     public var subnetMode: SubnetScanMode = .alive
     public var subnetPortSpec = "80"
+    public var dnsMode: DNSLookupMode = .normal
+    public var dnsWatchEnabled = false
+    public var dnsWatchDuration: DNSWatchDuration = .minutes5
 
     public private(set) var isRunning = false
     public private(set) var activeTool: DiagnosticTool?
@@ -57,6 +61,16 @@ public final class NetProbeModel {
     public private(set) var lastSubnetMode: SubnetScanMode?
     public private(set) var lastSubnetPorts: [UInt16] = []
     public private(set) var subnetError: String?
+
+    public private(set) var dnsResult: DNSLookupResult?
+    public private(set) var dnsObservations: [DNSObservation] = []
+    public private(set) var dnsError: String?
+
+    public private(set) var publicIPResult: PublicIPResult?
+    public private(set) var publicIPError: String?
+
+    public private(set) var geoIPResult: GeoIPResult?
+    public private(set) var geoIPError: String?
 
     public private(set) var routeHops: [RouteHop] = []
     public private(set) var defaultRoute: DefaultRoute?
@@ -129,10 +143,21 @@ public final class NetProbeModel {
             await runSubnetScan()
             return
         }
+        if tool == .dns {
+            await runDNSLookup()
+            return
+        }
+        if tool == .geoIP {
+            await runGeoIPLookup()
+            return
+        }
 
         if tool != .interfaces {
             guard let host = normalizedHost else {
-                interactionError = "请输入有效的主机名或 IP 地址，且不能以“-”开头。"
+                interactionError = L10n.t(
+                    "请输入有效的主机名或 IP 地址，且不能以“-”开头。",
+                    "Enter a valid hostname or IP address that does not start with “-”."
+                )
                 return
             }
             guard tool != .ports else {
@@ -224,7 +249,7 @@ public final class NetProbeModel {
             if let finalIndex = pingRuns.firstIndex(where: { $0.host == host }),
                pingRuns[finalIndex].status == .running {
                 pingRuns[finalIndex].status = .failed
-                pingRuns[finalIndex].errorMessage = "Ping 进程意外结束。"
+                pingRuns[finalIndex].errorMessage = L10n.t("Ping 进程意外结束。", "Ping ended unexpectedly.")
             }
         } catch is CancellationError {
             markPingCancelled(host)
@@ -341,7 +366,10 @@ public final class NetProbeModel {
             switch PortSpecParser.parse(subnetPortSpec) {
             case let .success(values):
                 guard values.count <= SubnetTargetParser.maximumPorts else {
-                    subnetError = "网段端口扫描单次最多支持 \(SubnetTargetParser.maximumPorts) 个端口。"
+                    subnetError = L10n.t(
+                        "网段端口扫描单次最多支持 \(SubnetTargetParser.maximumPorts) 个端口。",
+                        "Subnet port scans support at most \(SubnetTargetParser.maximumPorts) ports."
+                    )
                     return
                 }
                 ports = values
@@ -407,7 +435,7 @@ public final class NetProbeModel {
             if subnetTargets[index].status == .pending
                 || subnetTargets[index].status == .scanning {
                 subnetTargets[index].status = .cancelled
-                subnetTargets[index].detail = "已取消"
+                subnetTargets[index].detail = L10n.t("已取消", "Cancelled")
             }
         }
     }
@@ -471,19 +499,22 @@ public final class NetProbeModel {
             return
         }
         guard let host = normalizedHost else {
-            serviceAuthError = "请输入有效的主机名或 IP 地址，且不能以“-”开头。"
+            serviceAuthError = L10n.t(
+                "请输入有效的主机名或 IP 地址，且不能以“-”开头。",
+                "Enter a valid hostname or IP address that does not start with “-”."
+            )
             return
         }
         guard (1...65_535).contains(serviceAuthPort) else {
-            serviceAuthError = "端口必须在 1–65535 之间。"
+            serviceAuthError = L10n.t("端口必须在 1–65535 之间。", "Port must be between 1 and 65535.")
             return
         }
         guard !serviceAuthUsername.isEmpty else {
-            serviceAuthError = "请输入用户名或 Bind DN。"
+            serviceAuthError = L10n.t("请输入用户名或 Bind DN。", "Enter a username or Bind DN.")
             return
         }
         guard !serviceAuthPassword.isEmpty else {
-            serviceAuthError = "请输入密码。"
+            serviceAuthError = L10n.t("请输入密码。", "Enter a password.")
             return
         }
 
@@ -522,12 +553,114 @@ public final class NetProbeModel {
         isRunning = true
         activeTool = .interfaces
         interfaceError = nil
+        publicIPError = nil
+        publicIPResult = nil
         defer {
             isRunning = false
             activeTool = nil
         }
 
+        let ipTask = Task {
+            try? await client.publicIP()
+        }
         interfaces = await client.interfaces()
+        if let result = await ipTask.value {
+            publicIPResult = result
+        } else {
+            publicIPError = L10n.t(
+                "无法获取公网 IP，请检查网络连接或稍后重试。",
+                "Unable to get public IP. Check your connection and try again."
+            )
+        }
+    }
+
+    private func runDNSLookup() async {
+        guard let domain = normalizedHost else {
+            dnsError = L10n.t(
+                "请输入有效的域名，例如 example.com。",
+                "Enter a valid domain, e.g. example.com."
+            )
+            return
+        }
+
+        let mode: DNSLookupMode = dnsWatchEnabled ? .authoritative : dnsMode
+        dnsError = nil
+        dnsResult = nil
+        dnsObservations = []
+        isRunning = true
+        activeTool = .dns
+        defer {
+            isRunning = false
+            activeTool = nil
+        }
+
+        do {
+            if dnsWatchEnabled {
+                var previousSignature: Set<String>?
+                for try await sample in client.dnsObserve(
+                    domain,
+                    mode,
+                    dnsWatchDuration.rawValue,
+                    5
+                ) {
+                    try Task.checkCancellation()
+                    let signature = Set(sample.result.records.map {
+                        "\($0.type.rawValue)|\($0.value.lowercased())"
+                    })
+                    let changed = previousSignature != nil
+                        && previousSignature != signature
+                    dnsResult = sample.result
+                    dnsObservations.append(
+                        DNSObservation(
+                            index: sample.iteration,
+                            timestamp: sample.result.queriedAt,
+                            records: sample.result.records,
+                            servers: sample.result.servers,
+                            durationMilliseconds: sample.result.durationMilliseconds,
+                            changed: changed
+                        )
+                    )
+                    previousSignature = signature
+                }
+            } else {
+                let result = try await client.dnsLookup(domain, mode)
+                dnsResult = result
+                dnsObservations = [
+                    DNSObservation(
+                        index: 1,
+                        timestamp: result.queriedAt,
+                        records: result.records,
+                        servers: result.servers,
+                        durationMilliseconds: result.durationMilliseconds,
+                        changed: false
+                    )
+                ]
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            dnsError = error.localizedDescription
+        }
+    }
+
+    private func runGeoIPLookup() async {
+        let input = targetHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        geoIPError = nil
+        geoIPResult = nil
+        isRunning = true
+        activeTool = .geoIP
+        defer {
+            isRunning = false
+            activeTool = nil
+        }
+
+        do {
+            geoIPResult = try await client.geoIP(input)
+        } catch is CancellationError {
+            return
+        } catch {
+            geoIPError = error.localizedDescription
+        }
     }
 
     private func routingStateClear() {

@@ -1,8 +1,8 @@
-import NetProbeCore
+import MacNetworkToolCore
 import SwiftUI
 
 struct SidebarView: View {
-    let model: NetProbeModel
+    let model: MacNetworkToolModel
 
     private var selection: Binding<DiagnosticTool?> {
         Binding(
@@ -47,9 +47,9 @@ struct SidebarView: View {
                 .frame(width: 36, height: 36)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("NetProbe")
+                    Text("Mac Network Tool")
                         .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    Text("网络诊断工作台")
+                    Text(L10n.t("网络诊断工作台", "Network Diagnostics"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -59,6 +59,51 @@ struct SidebarView: View {
             .padding(.top, 14)
             .padding(.bottom, 8)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                Divider()
+                Picker(
+                    "Language",
+                    selection: Binding(
+                        get: { model.language },
+                        set: { language in
+                            model.language = language
+                            L10n.language = language
+                        }
+                    )
+                ) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text(language.title).tag(language)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                HStack(spacing: 8) {
+                    Image(systemName: "person.crop.circle.fill")
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Linyiyao")
+                            .font(.caption.weight(.semibold))
+                        Text(L10n.t("作者 · v1.0.0", "Author · v1.0.0"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Link(
+                        destination: URL(string: "https://github.com/gtese")!
+                    ) {
+                        Image(systemName: "link")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("GitHub · Linyiyao")
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+        }
     }
 
     private func iconColor(for tool: DiagnosticTool) -> Color {
@@ -67,6 +112,8 @@ struct SidebarView: View {
         case .ports: .blue
         case .serviceAuth: .teal
         case .whois: .indigo
+        case .dns: .mint
+        case .geoIP: .red
         case .subnet: .cyan
         case .route: .orange
         case .interfaces: .purple

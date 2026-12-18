@@ -5,6 +5,8 @@ public enum DiagnosticTool: String, CaseIterable, Identifiable, Sendable {
     case ports
     case serviceAuth
     case whois
+    case dns
+    case geoIP
     case subnet
     case route
     case interfaces
@@ -14,24 +16,28 @@ public enum DiagnosticTool: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .ping: "Ping"
-        case .ports: "端口与协议"
-        case .serviceAuth: "登录检测"
+        case .ports: L10n.t("端口与协议", "Ports & Protocols")
+        case .serviceAuth: L10n.t("登录检测", "Service Login")
         case .whois: "WHOIS"
-        case .subnet: "网段扫描"
-        case .route: "路由"
-        case .interfaces: "本机网络"
+        case .dns: L10n.t("域名解析", "DNS Lookup")
+        case .geoIP: L10n.t("IP 归属地", "IP Geolocation")
+        case .subnet: L10n.t("网段扫描", "Subnet Scan")
+        case .route: L10n.t("路由", "Route")
+        case .interfaces: L10n.t("本机网络", "Local Network")
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .ping: "ICMP 延迟与丢包"
-        case .ports: "TCP / UDP 服务探测"
-        case .serviceAuth: "FTP / SMTP / LDAP 等凭据验证"
-        case .whois: "域名、IP 与 ASN 注册信息"
-        case .subnet: "IP 存活与端口开放"
-        case .route: "网关与 Traceroute"
-        case .interfaces: "接口地址与链路"
+        case .ping: L10n.t("ICMP 延迟与丢包", "ICMP latency & loss")
+        case .ports: L10n.t("TCP / UDP 服务探测", "TCP / UDP service probes")
+        case .serviceAuth: L10n.t("FTP / SMTP / LDAP 等凭据验证", "FTP / SMTP / LDAP login checks")
+        case .whois: L10n.t("域名、IP 与 ASN 注册信息", "Domain, IP & ASN registry data")
+        case .dns: L10n.t("DNS 记录与权威服务器观测", "DNS records & authoritative observation")
+        case .geoIP: L10n.t("免费在线 IP 位置与运营商", "Free online IP location & ISP")
+        case .subnet: L10n.t("IP 存活与端口开放", "Host alive & open ports")
+        case .route: L10n.t("网关与 Traceroute", "Gateway & Traceroute")
+        case .interfaces: L10n.t("接口地址、公网 IP 与链路", "Interfaces, public IP & link state")
         }
     }
 
@@ -41,6 +47,8 @@ public enum DiagnosticTool: String, CaseIterable, Identifiable, Sendable {
         case .ports: "network"
         case .serviceAuth: "person.badge.key.fill"
         case .whois: "doc.text.magnifyingglass"
+        case .dns: "text.magnifyingglass"
+        case .geoIP: "mappin.and.ellipse"
         case .subnet: "square.grid.3x3.fill"
         case .route: "point.topleft.down.to.point.bottomright.curvepath"
         case .interfaces: "laptopcomputer"

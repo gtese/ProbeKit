@@ -1,9 +1,9 @@
 import Charts
-import NetProbeCore
+import MacNetworkToolCore
 import SwiftUI
 
 struct PingView: View {
-    let model: NetProbeModel
+    let model: MacNetworkToolModel
 
     var body: some View {
         ScrollView {
@@ -49,7 +49,7 @@ struct PingView: View {
                     .font(.callout.weight(.semibold))
                 Divider().frame(height: 18)
                 Toggle(
-                    "限制次数",
+                    L10n.t("限制次数", "Limit packets"),
                     isOn: Binding(
                         get: { model.pingLimitEnabled },
                         set: { model.pingLimitEnabled = $0 }
@@ -59,7 +59,7 @@ struct PingView: View {
                 .controlSize(.small)
                 if model.pingLimitEnabled {
                     Stepper(
-                        "次数 \(model.pingCount)",
+                        L10n.t("次数 \(model.pingCount)", "Count \(model.pingCount)"),
                         value: Binding(
                             get: { model.pingCount },
                             set: { model.pingCount = $0 }

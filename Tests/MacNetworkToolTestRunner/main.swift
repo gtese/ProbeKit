@@ -1,9 +1,46 @@
 import Darwin
 import Foundation
-import NetProbeCore
+import MacNetworkToolCore
+
+L10n.language = .chinese
 
 var passedTests = 0
 var failedTests: [String] = []
+
+if CommandLine.arguments.contains("--online-smoke") {
+    do {
+        let publicIP = try await PublicIPService().fetch()
+        print("PASS  Online public IP: \(publicIP.family.rawValue) via \(publicIP.provider)")
+
+        let recursive = try await DNSLookupService().lookup(
+            domain: "example.com",
+            mode: .normal
+        )
+        guard !recursive.records.isEmpty else {
+            throw ProbeError.message("recursive DNS returned no records")
+        }
+        print("PASS  Online recursive DNS: \(recursive.records.count) records")
+
+        let authoritative = try await DNSLookupService().lookup(
+            domain: "example.com",
+            mode: .authoritative
+        )
+        guard !authoritative.records.isEmpty, !authoritative.servers.isEmpty else {
+            throw ProbeError.message("authoritative DNS returned no records")
+        }
+        print("PASS  Online authoritative DNS: \(authoritative.records.count) records via \(authoritative.servers.count) servers")
+
+        let geo = try await GeoIPService().lookup(ip: "1.1.1.1")
+        guard !geo.country.isEmpty, !geo.provider.isEmpty else {
+            throw ProbeError.message("geolocation returned empty result")
+        }
+        print("PASS  Online geolocation: \(geo.countryCode) via \(geo.provider)")
+        exit(0)
+    } catch {
+        print("FAIL  Online smoke: \(error.localizedDescription)")
+        exit(1)
+    }
+}
 
 @MainActor
 func expect(
@@ -200,7 +237,7 @@ func mockSMTP(
     descriptor: Int32,
     rejectsCredentials: Bool
 ) {
-    mockWrite(descriptor, "220 localhost NetProbe test SMTP\r\n")
+    mockWrite(descriptor, "220 localhost MacNetworkTool test SMTP\r\n")
     while true {
         let line = mockReadLine(descriptor)
         guard !line.isEmpty else {
@@ -249,7 +286,7 @@ func mockFTP(
     descriptor: Int32,
     rejectsCredentials: Bool
 ) {
-    mockWrite(descriptor, "220 localhost NetProbe test FTP\r\n")
+    mockWrite(descriptor, "220 localhost MacNetworkTool test FTP\r\n")
     while true {
         let line = mockReadLine(descriptor)
         guard !line.isEmpty else {
@@ -340,7 +377,7 @@ run("Ping targets: multiline, deduplication, validation, and batch limit") {
         "more than eight targets rejected"
     )
 
-    let model = NetProbeModel()
+    let model = MacNetworkToolModel()
     expect(model.pingCount == 100, "100 packets is the default")
     expect(model.pingLimitEnabled == false, "unlimited ping is the default")
 }
@@ -461,6 +498,94 @@ run("Subnet parser: CIDR, ranges, host limits, and broadcast exclusion") {
     expect((try? SubnetTargetParser.parse("10.0.0.0/21").get()) == nil, "range over 1024 hosts")
     expect((try? SubnetTargetParser.parse("0.0.0.0/0").get()) == nil, "whole IPv4 space rejected")
     expect((try? SubnetTargetParser.parse("300.1.1.1").get()) == nil, "invalid IPv4")
+}
+
+run("Localization: Chinese and English switch") {
+    let original = L10n.language
+    L10n.language = .english
+    expect(DiagnosticTool.dns.title == "DNS Lookup", "English DNS title")
+    expect(DiagnosticTool.geoIP.title == "IP Geolocation", "English geolocation title")
+    expect(DiagnosticTool.subnet.title == "Subnet Scan", "English subnet title")
+    expect(L10n.t("中文", "English") == "English", "English helper")
+    L10n.language = .chinese
+    expect(DiagnosticTool.dns.title == "域名解析", "Chinese DNS title")
+    expect(DiagnosticTool.geoIP.title == "IP 归属地", "Chinese geolocation title")
+    expect(L10n.t("中文", "English") == "中文", "Chinese helper")
+    L10n.language = original
+}
+
+run("Public IP: JSON and plain text parsing with family classification") {
+    let json = Data(#"{"ip":"203.0.113.7"}"#.utf8)
+    expect(PublicIPService.parseIPResponse(json) == "203.0.113.7", "JSON IP")
+    expect(PublicIPService.parseIPResponse(Data("2606:4700:4700::1111\n".utf8)) == "2606:4700:4700::1111", "plain IP")
+    expect(IPAddressClassifier.classify("203.0.113.7") == .ipv4, "IPv4 family")
+    expect(IPAddressClassifier.classify("2606:4700:4700::1111") == .ipv6, "IPv6 family")
+    expect(IPAddressClassifier.classify("not-an-ip") == .unknown, "invalid IP")
+}
+
+run("GeoIP: ipwho.is and ipapi.co fixture parsing") {
+    let ipwho = Data("""
+    {
+      "success": true,
+      "ip": "1.1.1.1",
+      "country": "Australia",
+      "country_code": "AU",
+      "region": "Queensland",
+      "city": "Brisbane",
+      "latitude": -27.4766,
+      "longitude": 153.0166,
+      "timezone": {"id": "Australia/Brisbane"},
+      "connection": {"asn": 13335, "org": "APNIC Research", "isp": "Cloudflare"}
+    }
+    """.utf8)
+    let first = GeoIPService.parseIPWho(ipwho)
+    expect(first?.ip == "1.1.1.1", "ipwho IP")
+    expect(first?.countryCode == "AU" && first?.city == "Brisbane", "ipwho location")
+    expect(first?.asn == "AS13335", "ipwho ASN")
+    expect(first?.provider == "ipwho.is", "ipwho provider")
+
+    let ipapi = Data("""
+    {
+      "ip": "8.8.8.8",
+      "country_name": "United States",
+      "country_code": "US",
+      "region": "California",
+      "city": "Mountain View",
+      "org": "Google LLC",
+      "asn": "AS15169",
+      "latitude": 37.4,
+      "longitude": -122.07,
+      "timezone": "America/Los_Angeles"
+    }
+    """.utf8)
+    let fallback = GeoIPService.parseIPAPI(ipapi)
+    expect(fallback?.ip == "8.8.8.8", "ipapi IP")
+    expect(fallback?.asn == "AS15169", "ipapi ASN")
+    expect(fallback?.provider == "ipapi.co", "ipapi provider")
+}
+
+run("DNS: dig answer parsing and 0x20 query casing") {
+    let output = """
+    example.com.        300 IN A     93.184.216.34
+    example.com.        300 IN AAAA  2606:2800:220:1:248:1893:25c8:1946
+    example.com.        300 IN MX    10 mail.example.com.
+    example.com.        300 IN TXT   "v=spf1 -all"
+    www.example.com.    300 IN CNAME example.com.
+    example.com.        300 IN NS    a.iana-servers.net.
+    """
+    let records = DigOutputParser.parse(output)
+    expect(records.count == 6, "six DNS records")
+    expect(records.contains { $0.type == .a && $0.value == "93.184.216.34" && $0.ttl == 300 }, "A record")
+    expect(records.contains { $0.type == .aaaa && $0.value.hasPrefix("2606:") }, "AAAA record")
+    expect(records.contains { $0.type == .mx && $0.value == "10 mail.example.com" }, "MX record")
+    expect(records.contains { $0.type == .txt && $0.value == "v=spf1 -all" }, "TXT record")
+    expect(records.contains { $0.type == .cname && $0.value == "example.com" }, "CNAME record")
+    expect(records.contains { $0.type == .ns && $0.value == "a.iana-servers.net" }, "NS record")
+
+    let mixed = DNSLookupService.mixedCaseName("www.example.com", seed: 42)
+    expect(mixed.lowercased() == "www.example.com", "mixed case preserves name")
+    expect(mixed != mixed.lowercased(), "mixed case is applied")
+    L10n.language = .chinese
 }
 
 run("Port specification: ranges, deduplication, and validation") {
@@ -610,7 +735,7 @@ await runAsync("Model: ping result updates after a successful run") {
         route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
         interfaces: { [] }
     )
-    let model = NetProbeModel(client: fake)
+    let model = MacNetworkToolModel(client: fake)
     model.pingTargetsInput = "127.0.0.1"
     model.pingCount = 4
     model.pingLimitEnabled = true
@@ -630,7 +755,7 @@ await runAsync("Model: invalid host is rejected before starting") {
         route: { _ in throw ProbeError.message("must not run") },
         interfaces: { [] }
     )
-    let model = NetProbeModel(client: fake)
+    let model = MacNetworkToolModel(client: fake)
     model.selectedTool = .route
     model.targetHost = "   "
 
@@ -647,7 +772,7 @@ await runAsync("Model: invalid port expression stops before probing") {
         route: { _ in throw ProbeError.message("must not run") },
         interfaces: { [] }
     )
-    let model = NetProbeModel(client: fake)
+    let model = MacNetworkToolModel(client: fake)
     model.selectedTool = .ports
     model.portMode = .custom
     model.portSpec = "80-70"
@@ -688,7 +813,7 @@ await runAsync("Model: exhaustive scan lists only detected ports") {
             }
         }
     )
-    let model = NetProbeModel(client: fake)
+    let model = MacNetworkToolModel(client: fake)
     model.selectedTool = .ports
     model.portMode = .all
 
@@ -717,7 +842,7 @@ await runAsync("Model: service authentication result and password clearing") {
             )
         }
     )
-    let model = NetProbeModel(client: fake)
+    let model = MacNetworkToolModel(client: fake)
     model.selectedTool = .serviceAuth
     model.targetHost = "127.0.0.1"
     model.serviceAuthService = .smtp
@@ -777,7 +902,7 @@ await runAsync("Model: multiple ping targets update independently") {
             }
         }
     )
-    let model = NetProbeModel(client: fake)
+    let model = MacNetworkToolModel(client: fake)
     model.pingTargetsInput = "one.example, two.example\none.example"
     model.pingLimitEnabled = true
     model.pingCount = 4
@@ -821,7 +946,7 @@ await runAsync("Model: WHOIS query uses optional server and stores record") {
             )
         }
     )
-    let model = NetProbeModel(client: fake)
+    let model = MacNetworkToolModel(client: fake)
     model.selectedTool = .whois
     model.targetHost = "example.com"
     model.whoisServer = "whois.test"
@@ -859,7 +984,7 @@ await runAsync("Model: subnet scan updates detected and not-detected targets") {
             }
         }
     )
-    let model = NetProbeModel(client: fake)
+    let model = MacNetworkToolModel(client: fake)
     model.selectedTool = .subnet
     model.subnetInput = "192.168.0.0/30"
     model.subnetMode = .ports
@@ -876,6 +1001,146 @@ await runAsync("Model: subnet scan updates detected and not-detected targets") {
     expect(model.lastSubnetPorts == [80], "last subnet ports")
 }
 
+await runAsync("Model: local network loads public IP alongside interfaces") {
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in PingResult(samples: [], summary: nil) },
+        ports: { _, _, _, _ in [] },
+        route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
+        interfaces: {
+            [
+                NetworkInterfaceInfo(
+                    name: "en0",
+                    address: "192.0.2.10",
+                    family: "IPv4",
+                    isUp: true,
+                    isLoopback: false
+                )
+            ]
+        },
+        publicIP: {
+            PublicIPResult(
+                address: "203.0.113.7",
+                family: .ipv4,
+                provider: "fixture.ip"
+            )
+        }
+    )
+    let model = MacNetworkToolModel(client: fake)
+    model.selectedTool = .interfaces
+
+    await model.runSelected()
+
+    expect(model.interfaces.count == 1, "interfaces loaded")
+    expect(model.publicIPResult?.address == "203.0.113.7", "public IP loaded")
+    expect(model.publicIPError == nil, "no public IP error")
+}
+
+await runAsync("Model: DNS normal lookup and long observation change detection") {
+    let normalRecords = [
+        DNSRecord(name: "example.com", type: .a, ttl: 300, value: "93.184.216.34")
+    ]
+    let changedRecords = [
+        DNSRecord(name: "example.com", type: .a, ttl: 60, value: "93.184.216.35")
+    ]
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in PingResult(samples: [], summary: nil) },
+        ports: { _, _, _, _ in [] },
+        route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
+        interfaces: { [] },
+        dnsLookup: { domain, mode in
+            DNSLookupResult(
+                domain: domain,
+                mode: mode,
+                records: normalRecords,
+                servers: [],
+                durationMilliseconds: 3
+            )
+        },
+        dnsObserve: { domain, mode, duration, interval in
+            AsyncThrowingStream { continuation in
+                continuation.yield(
+                    DNSWatchSample(
+                        iteration: 1,
+                        result: DNSLookupResult(
+                            domain: domain,
+                            mode: mode,
+                            records: normalRecords,
+                            servers: ["192.0.2.53"],
+                            durationMilliseconds: duration + interval
+                        )
+                    )
+                )
+                continuation.yield(
+                    DNSWatchSample(
+                        iteration: 2,
+                        result: DNSLookupResult(
+                            domain: domain,
+                            mode: mode,
+                            records: changedRecords,
+                            servers: ["192.0.2.53"],
+                            durationMilliseconds: 4
+                        )
+                    )
+                )
+                continuation.finish()
+            }
+        }
+    )
+    let model = MacNetworkToolModel(client: fake)
+    model.selectedTool = .dns
+    model.targetHost = "example.com"
+    await model.runSelected()
+
+    expect(model.dnsResult?.domain == "example.com", "normal DNS domain")
+    expect(model.dnsObservations.count == 1, "normal lookup observation")
+    expect(model.dnsResult?.records.first?.value == "93.184.216.34", "normal A record")
+
+    model.dnsWatchEnabled = true
+    model.dnsWatchDuration = .minutes5
+    await model.runSelected()
+
+    expect(model.dnsObservations.count == 2, "two observation samples")
+    expect(model.dnsObservations[0].changed == false, "first sample baseline")
+    expect(model.dnsObservations[1].changed == true, "record change detected")
+    expect(model.dnsResult?.mode == .authoritative, "long observation uses authoritative mode")
+    expect(model.dnsResult?.records.first?.value == "93.184.216.35", "latest DNS record retained")
+}
+
+await runAsync("Model: geolocation lookup stores free engine result") {
+    let fake = DiagnosticsClient(
+        ping: { _, _, _ in PingResult(samples: [], summary: nil) },
+        ports: { _, _, _, _ in [] },
+        route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
+        interfaces: { [] },
+        geoIP: { ip in
+            GeoIPResult(
+                ip: ip,
+                country: "Australia",
+                countryCode: "AU",
+                region: "Queensland",
+                city: "Brisbane",
+                isp: "Cloudflare",
+                organization: "APNIC Research",
+                asn: "AS13335",
+                latitude: -27.4766,
+                longitude: 153.0166,
+                timezone: "Australia/Brisbane",
+                provider: "ipwho.is"
+            )
+        }
+    )
+    let model = MacNetworkToolModel(client: fake)
+    model.selectedTool = .geoIP
+    model.targetHost = "1.1.1.1"
+
+    await model.runSelected()
+
+    expect(model.geoIPResult?.ip == "1.1.1.1", "geo IP")
+    expect(model.geoIPResult?.countryCode == "AU", "geo country")
+    expect(model.geoIPResult?.provider == "ipwho.is", "geo provider")
+    expect(model.geoIPError == nil, "no geo error")
+}
+
 await runAsync("Model: switching tools retains completed results") {
     let route = RouteSnapshot(
         hops: [RouteHop(number: 1, addresses: ["127.0.0.1"], rtts: [0.1], isTimeout: false)],
@@ -887,7 +1152,7 @@ await runAsync("Model: switching tools retains completed results") {
         route: { _ in route },
         interfaces: { [] }
     )
-    let model = NetProbeModel(client: fake)
+    let model = MacNetworkToolModel(client: fake)
     model.selectedTool = .route
     await model.runSelected()
 

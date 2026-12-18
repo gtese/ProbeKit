@@ -26,7 +26,7 @@ public struct PingService: Sendable {
         guard parsed.summary != nil || !parsed.samples.isEmpty else {
             let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             throw ProbeError.message(
-                detail.isEmpty ? "Ping 未返回可解析结果。" : detail
+                detail.isEmpty ? L10n.t("Ping 未返回可解析结果。", "Ping returned no parseable result.") : detail
             )
         }
         return parsed

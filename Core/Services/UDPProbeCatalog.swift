@@ -26,7 +26,7 @@ public enum UDPProbeCatalog {
                 port: port,
                 name: "TFTP",
                 payload: [0x00, 0x01]
-                    + Array("netprobe-read".utf8)
+                    + Array("macnetworktool-read".utf8)
                     + [0x00]
                     + Array("octet".utf8)
                     + [0x00]
@@ -72,7 +72,7 @@ public enum UDPProbeCatalog {
                 payload: [
                     0x00, 0x01, 0x00, 0x00,
                     0x21, 0x12, 0xA4, 0x42
-                ] + Array("NetProbeStun".utf8)
+                ] + Array("MNTStunProbe".utf8)
             )
         case 5353:
             return UDPProbeProfile(
@@ -87,7 +87,7 @@ public enum UDPProbeCatalog {
             return UDPProbeProfile(
                 port: port,
                 name: "LLMNR",
-                payload: dnsQuery(name: "netprobe", type: 1)
+                payload: dnsQuery(name: "macnetworktool", type: 1)
             )
         case 5683:
             return UDPProbeProfile(

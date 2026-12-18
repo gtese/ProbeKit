@@ -8,8 +8,8 @@ public enum SubnetScanMode: String, CaseIterable, Identifiable, Codable, Sendabl
 
     public var title: String {
         switch self {
-        case .alive: "IP 存活"
-        case .ports: "端口开放"
+        case .alive: L10n.t("IP 存活", "Host alive")
+        case .ports: L10n.t("端口开放", "Open ports")
         }
     }
 }

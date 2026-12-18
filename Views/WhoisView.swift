@@ -1,9 +1,9 @@
 import AppKit
-import NetProbeCore
+import MacNetworkToolCore
 import SwiftUI
 
 struct WhoisView: View {
-    let model: NetProbeModel
+    let model: MacNetworkToolModel
 
     var body: some View {
         ScrollView {

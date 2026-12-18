@@ -8,11 +8,11 @@ public enum PingTargetError: Error, Equatable, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .empty:
-            "请输入至少一个 Ping 目标地址。"
+            L10n.t("请输入至少一个 Ping 目标地址。", "Enter at least one Ping target.")
         case let .invalid(value):
-            "无法识别目标地址“\(value)”。"
+            L10n.t("无法识别目标地址“\(value)”。", "Invalid target “\(value)”.")
         case let .tooMany(count):
-            "当前输入了 \(count) 个地址，单次最多支持 \(PingTargetParser.maximumTargets) 个。"
+            L10n.t("当前输入了 \(count) 个地址，单次最多支持 \(PingTargetParser.maximumTargets) 个。", "\(count) addresses entered; at most \(PingTargetParser.maximumTargets) are supported.")
         }
     }
 }

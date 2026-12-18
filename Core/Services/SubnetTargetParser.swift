@@ -10,15 +10,24 @@ public enum SubnetSpecError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .empty:
-            "请输入 IPv4 网段，例如 192.168.1.0/24 或 192.168.1.1-192.168.1.254。"
+            L10n.t(
+                "请输入 IPv4 网段，例如 192.168.1.0/24 或 192.168.1.1-192.168.1.254。",
+                "Enter an IPv4 subnet, e.g. 192.168.1.0/24 or 192.168.1.1-192.168.1.254."
+            )
         case let .invalidIPv4(value):
-            "无法识别 IPv4 地址“\(value)”。"
+            L10n.t("无法识别 IPv4 地址“\(value)”。", "Invalid IPv4 address “\(value)”.")
         case let .invalidPrefix(prefix):
-            "IPv4 前缀长度 \(prefix) 无效，应为 0–32。"
+            L10n.t(
+                "IPv4 前缀长度 \(prefix) 无效，应为 0–32。",
+                "Invalid IPv4 prefix length \(prefix). Expected 0–32."
+            )
         case .reversedRange:
-            "地址范围起点不能大于终点。"
+            L10n.t("地址范围起点不能大于终点。", "Range start must not exceed range end.")
         case let .tooManyHosts(count):
-            "该范围包含 \(count) 个地址，网段扫描单次最多支持 \(SubnetTargetParser.maximumHosts) 个。"
+            L10n.t(
+                "该范围包含 \(count) 个地址，网段扫描单次最多支持 \(SubnetTargetParser.maximumHosts) 个。",
+                "This range contains \(count) addresses. A subnet scan supports at most \(SubnetTargetParser.maximumHosts)."
+            )
         }
     }
 }

@@ -10,15 +10,15 @@ public enum PortSpecError: Error, Equatable, CustomStringConvertible, Sendable {
     public var description: String {
         switch self {
         case .empty:
-            "请输入至少一个端口。"
+            L10n.t("请输入至少一个端口。", "Enter at least one port.")
         case let .malformed(value):
-            "无法识别端口项“\(value)”。"
+            L10n.t("无法识别端口项“\(value)”。", "Cannot parse port item “\(value)”.")
         case let .invalidPort(value):
-            "端口“\(value)”超出 1–65535。"
+            L10n.t("端口“\(value)”超出 1–65535。", "Port “\(value)” is outside 1–65535.")
         case let .reversedRange(value):
-            "端口范围“\(value)”起点大于终点。"
+            L10n.t("端口范围“\(value)”起点大于终点。", "Port range “\(value)” starts after its end.")
         case let .tooManyPorts(count):
-            "展开后共有 \(count) 个端口，单次最多支持 256 个。"
+            L10n.t("展开后共有 \(count) 个端口，单次最多支持 256 个。", "Expanded to \(count) ports; at most 256 are supported per run.")
         }
     }
 }

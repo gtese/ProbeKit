@@ -15,10 +15,10 @@ public enum TCPProbeOutcome: String, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .open: "开放"
-        case .refused: "已拒绝"
-        case .timeout: "超时 / 过滤"
-        case .unreachable: "不可达"
+        case .open: L10n.t("开放", "Open")
+        case .refused: L10n.t("已拒绝", "Refused")
+        case .timeout: L10n.t("超时 / 过滤", "Timeout / Filtered")
+        case .unreachable: L10n.t("不可达", "Unreachable")
         }
     }
 }
@@ -31,10 +31,10 @@ public enum UDPProbeOutcome: String, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .response: "收到响应"
-        case .unreachable: "端口不可达"
-        case .noResponse: "无响应 / 无法确认"
-        case .failed: "探测失败"
+        case .response: L10n.t("收到响应", "Response received")
+        case .unreachable: L10n.t("端口不可达", "Port unreachable")
+        case .noResponse: L10n.t("无响应 / 无法确认", "No response / Inconclusive")
+        case .failed: L10n.t("探测失败", "Probe failed")
         }
     }
 

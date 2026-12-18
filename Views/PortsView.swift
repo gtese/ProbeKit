@@ -1,9 +1,9 @@
 import AppKit
-import NetProbeCore
+import MacNetworkToolCore
 import SwiftUI
 
 struct PortsView: View {
-    let model: NetProbeModel
+    let model: MacNetworkToolModel
 
     var body: some View {
         ScrollView {
@@ -257,7 +257,7 @@ struct PortsView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
-                        .help("清除密码")
+                        .help(L10n.t("清除密码", "Clear password"))
                     }
                 }
             }
@@ -449,27 +449,36 @@ struct PortsView: View {
     private func progressDescription(_ mode: PortScanMode) -> String {
         if mode == .all {
             let found = model.portResults.count
-            return "\(model.transport.rawValue) · 1–65535 · 128 并发 · 已发现 \(found) 个端口，完成后只保留检测到的结果"
+            return L10n.t(
+                "\(model.transport.rawValue) · 1–65535 · 128 并发 · 已发现 \(found) 个端口，完成后只保留检测到的结果",
+                "\(model.transport.rawValue) · 1–65535 · 128 concurrent · \(found) found; only detected ports are kept"
+            )
         }
         if mode == .wellKnown {
-            return "\(model.transport.rawValue) · 1–1024 · 64 并发 · 扫描期间结果会陆续显示"
+            return L10n.t(
+                "\(model.transport.rawValue) · 1–1024 · 64 并发 · 扫描期间结果会陆续显示",
+                "\(model.transport.rawValue) · 1–1024 · 64 concurrent · Results appear as they complete"
+            )
         }
-        return "\(model.transport.rawValue) · \(model.portTargetCount) 个预设端口 · 最大并发 32"
+        return L10n.t(
+            "\(model.transport.rawValue) · \(model.portTargetCount) 个预设端口 · 最大并发 32",
+            "\(model.transport.rawValue) · \(model.portTargetCount) preset ports · up to 32 concurrent"
+        )
     }
 
     private var modeExplanation: String {
         switch model.portMode {
         case .common:
-            "常用网络服务的一键组合，无需手动输入端口。"
+            L10n.t("常用网络服务的一键组合，无需手动输入端口。", "A one-click set of common network services.")
         case .services:
-            "覆盖数据库、远程桌面、容器与常见基础设施服务。"
+            L10n.t("覆盖数据库、远程桌面、容器与常见基础设施服务。", "Covers databases, remote desktop, containers and common infrastructure.")
         case .wellKnown:
-            "探测 1–1024 的全部端口，并保留每个端口的探测结果。"
+            L10n.t("探测 1–1024 的全部端口，并保留每个端口的探测结果。", "Probes all ports 1–1024 and keeps every result.")
         case .all:
             if model.transport == .udp {
-                "扫描 1–65535；UDP 只列出收到响应的端口，静默端口无法确认。"
+                L10n.t("扫描 1–65535；UDP 只列出收到响应的端口，静默端口无法确认。", "Scans 1–65535. UDP only lists responding ports; silent ports remain inconclusive.")
             } else {
-                "扫描 1–65535；只列出 TCP 握手成功、确认开放的端口。"
+                L10n.t("扫描 1–65535；只列出 TCP 握手成功、确认开放的端口。", "Scans 1–65535 and lists only ports with a successful TCP handshake.")
             }
         case .custom:
             ""
@@ -488,7 +497,7 @@ struct PortsView: View {
         }
         let preview = definitions.prefix(8).map { "\($0.port) \($0.name)" }
         let suffix = definitions.count > preview.count ? " …" : ""
-        return preview.joined(separator: " · ") + suffix + " · 共 \(definitions.count) 个"
+        return preview.joined(separator: " · ") + suffix + " · " + L10n.t("共 \(definitions.count) 个", "\(definitions.count) total")
     }
 
     private var completedWithoutResults: Bool {
@@ -499,17 +508,17 @@ struct PortsView: View {
 
     private var completedEmptyTitle: String {
         model.lastPortMode == .all
-            ? "未发现可确认的端口"
-            : "本次探测没有结果"
+            ? L10n.t("未发现可确认的端口", "No confirmed ports")
+            : L10n.t("本次探测没有结果", "No results")
     }
 
     private var completedEmptyDetail: String {
         if model.lastPortMode == .all {
             return model.transport == .udp
-                ? "没有 UDP 服务返回数据。静默端口可能开放或被过滤，UDP 无法据此确认。"
-                : "1–65535 中没有端口完成 TCP 握手。开放但被过滤的端口也可能没有响应。"
+                ? L10n.t("没有 UDP 服务返回数据。静默端口可能开放或被过滤，UDP 无法据此确认。", "No UDP service replied. Silent ports may be open or filtered and cannot be confirmed.")
+                : L10n.t("1–65535 中没有端口完成 TCP 握手。开放但被过滤的端口也可能没有响应。", "No port completed a TCP handshake in 1–65535. Filtered open ports may not respond.")
         }
-        return "请检查目标地址、协议和端口范围后重试。"
+        return L10n.t("请检查目标地址、协议和端口范围后重试。", "Check the target, protocol and port range and try again.")
     }
 
     private var semanticsNote: some View {
@@ -518,8 +527,8 @@ struct PortsView: View {
                 .foregroundStyle(.blue)
             Text(
                 model.transport == .udp
-                    ? "UDP 会按端口发送 DNS、NTP、SNMP、STUN、TFTP、NetBIOS、mDNS、LLMNR、CoAP 协议级探测包。收到有效响应即可确认服务；其他静默协议超时仍无法区分开放与过滤。"
-                    : "TCP 握手成功表示端口正在监听；连接拒绝表示端口未开放；超时可能由防火墙过滤造成。"
+                    ? L10n.t("UDP 会按端口发送 DNS、NTP、SNMP、STUN、TFTP、NetBIOS、mDNS、LLMNR、CoAP 协议级探测包。收到有效响应即可确认服务；其他静默协议超时仍无法区分开放与过滤。", "UDP sends protocol-specific probes for DNS, NTP, SNMP, STUN, TFTP, NetBIOS, mDNS, LLMNR and CoAP. A valid reply confirms service; silent protocols remain inconclusive.")
+                    : L10n.t("TCP 握手成功表示端口正在监听；连接拒绝表示端口未开放；超时可能由防火墙过滤造成。", "TCP handshake means listening; refusal means closed; timeout may be firewall filtering.")
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -576,21 +585,21 @@ struct PortsView: View {
                     )
                     MetricCard(
                         title: "开放 / 响应",
-                        value: "\(count(matching: ["开放", "收到响应"]))",
+                        value: "\(count(matching: ["开放", "Open", "收到响应", "Responding"]))",
                         detail: "得到明确可达结果",
                         systemImage: "checkmark.circle",
                         tint: .green
                     )
                     MetricCard(
                         title: "拒绝 / 不可达",
-                        value: "\(count(matching: ["已拒绝", "不可达", "端口不可达"]))",
+                        value: "\(count(matching: ["已拒绝", "Refused", "不可达", "Unreachable", "端口不可达", "Port unreachable"]))",
                         detail: "目标明确拒绝连接",
                         systemImage: "xmark.circle",
                         tint: .red
                     )
                     MetricCard(
                         title: "超时 / 无响应",
-                        value: "\(count(matching: ["超时 / 过滤", "无响应 / 无法确认"]))",
+                        value: "\(count(matching: ["超时 / 过滤", "Timeout / Filtered", "无响应 / 无法确认", "No response / Inconclusive"]))",
                         detail: "需要结合协议语义判断",
                         systemImage: "clock.badge.questionmark",
                         tint: .orange
@@ -605,8 +614,8 @@ struct PortsView: View {
             HStack {
                 Text(
                     model.lastPortMode == .all
-                        ? "已发现的 \(model.transport.rawValue) 端口"
-                        : "\(model.transport.rawValue) 探测结果"
+                        ? L10n.t("已发现的 \(model.transport.rawValue) 端口", "Detected \(model.transport.rawValue) Ports")
+                        : L10n.t("\(model.transport.rawValue) 探测结果", "\(model.transport.rawValue) Results")
                 )
                     .font(.headline)
                 Spacer()
@@ -665,20 +674,20 @@ struct PortsView: View {
     }
 
     private func icon(for outcome: String) -> String {
-        if ["开放", "收到响应"].contains(outcome) {
+        if ["开放", "Open", "收到响应", "Responding"].contains(outcome) {
             return "checkmark.circle.fill"
         }
-        if ["已拒绝", "不可达", "端口不可达"].contains(outcome) {
+        if ["已拒绝", "Refused", "不可达", "Unreachable", "端口不可达", "Port unreachable"].contains(outcome) {
             return "xmark.circle.fill"
         }
         return "clock.badge.questionmark"
     }
 
     private func color(for outcome: String) -> Color {
-        if ["开放", "收到响应"].contains(outcome) {
+        if ["开放", "Open", "收到响应", "Responding"].contains(outcome) {
             return .green
         }
-        if ["已拒绝", "不可达", "端口不可达"].contains(outcome) {
+        if ["已拒绝", "Refused", "不可达", "Unreachable", "端口不可达", "Port unreachable"].contains(outcome) {
             return .red
         }
         return .orange

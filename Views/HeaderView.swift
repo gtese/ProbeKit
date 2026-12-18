@@ -1,9 +1,9 @@
 import AppKit
-import NetProbeCore
+import MacNetworkToolCore
 import SwiftUI
 
 struct HeaderView: View {
-    let model: NetProbeModel
+    let model: MacNetworkToolModel
 
     var body: some View {
         HStack(spacing: 16) {
@@ -26,28 +26,16 @@ struct HeaderView: View {
 
             Spacer()
 
-            if model.selectedTool == .ping {
-                Label("多目标实时 Ping", systemImage: "dot.radiowaves.left.and.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.045), in: Capsule())
-            } else if model.selectedTool == .subnet {
-                Label("IPv4 网段探测", systemImage: "square.grid.3x3.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.045), in: Capsule())
-            } else if model.selectedTool != .interfaces {
+            if showsBadge {
+                badge
+            }
+
+            if showsTargetField {
                 HStack(spacing: 8) {
                     Image(systemName: "globe")
                         .foregroundStyle(.secondary)
                     TextField(
-                        model.selectedTool == .whois
-                            ? "域名、IP 或 ASN"
-                            : "域名或 IP",
+                        headerPlaceholder,
                         text: Binding(
                             get: { model.targetHost },
                             set: { model.targetHost = $0 }
@@ -87,11 +75,23 @@ struct HeaderView: View {
                     }
                     Text(
                         model.isRunning
-                            ? "取消"
+                            ? L10n.t("取消", "Cancel")
                             : (
                                 model.selectedTool == .whois
-                                    ? "开始查询"
-                                    : (model.selectedTool == .subnet ? "开始扫描" : "开始探测")
+                                    ? L10n.t("开始查询", "Run Query")
+                                    : (
+                                        model.selectedTool == .subnet
+                                            ? L10n.t("开始扫描", "Start Scan")
+                                            : (
+                                                model.selectedTool == .dns
+                                                    ? L10n.t("开始解析", "Resolve")
+                                                    : (
+                                                        model.selectedTool == .geoIP
+                                                            ? L10n.t("查询归属地", "Locate IP")
+                                                            : L10n.t("开始探测", "Start")
+                                                    )
+                                            )
+                                    )
                             )
                     )
                 }
@@ -103,5 +103,51 @@ struct HeaderView: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
+    }
+
+    private var showsBadge: Bool {
+        [.ping, .subnet, .dns, .geoIP].contains(model.selectedTool)
+    }
+
+    private var showsTargetField: Bool {
+        ![.ping, .subnet, .interfaces].contains(model.selectedTool)
+    }
+
+    private var badge: some View {
+        let badgeText: String
+        let badgeIcon: String
+        switch model.selectedTool {
+        case .ping:
+            badgeText = L10n.t("多目标实时 Ping", "Multi-target live Ping")
+            badgeIcon = "dot.radiowaves.left.and.right"
+        case .subnet:
+            badgeText = L10n.t("IPv4 网段探测", "IPv4 subnet probe")
+            badgeIcon = "square.grid.3x3.fill"
+        case .dns:
+            badgeText = L10n.t("权威直连可排除递归缓存", "Authoritative mode bypasses recursive cache")
+            badgeIcon = "text.magnifyingglass"
+        default:
+            badgeText = L10n.t("免费在线引擎", "Free online engines")
+            badgeIcon = "mappin.and.ellipse"
+        }
+        return Label(badgeText, systemImage: badgeIcon)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color.primary.opacity(0.045), in: Capsule())
+    }
+
+    private var headerPlaceholder: String {
+        switch model.selectedTool {
+        case .whois:
+            L10n.t("域名、IP 或 ASN", "Domain, IP or ASN")
+        case .dns:
+            L10n.t("域名，例如 example.com", "Domain, e.g. example.com")
+        case .geoIP:
+            L10n.t("IP（留空查当前公网 IP）", "IP (blank = current public IP)")
+        default:
+            L10n.t("域名或 IP", "Domain or IP")
+        }
     }
 }

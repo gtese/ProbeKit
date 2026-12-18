@@ -1,18 +1,18 @@
-import NetProbeCore
+import MacNetworkToolCore
 import SwiftUI
 
 @MainActor
 @main
-struct NetProbeApp: App {
+struct MacNetworkToolApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    private let model: NetProbeModel
+    private let model: MacNetworkToolModel
 
     init() {
         model = AppServices.model
     }
 
     var body: some Scene {
-        WindowGroup("NetProbe", id: "main") {
+        WindowGroup("Mac Network Tool", id: "main") {
             MainWindowView(model: model)
                 .frame(minWidth: 1120, minHeight: 780)
         }

@@ -16,7 +16,7 @@ public struct TracerouteService: Sendable {
         guard !hops.isEmpty else {
             let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             throw ProbeError.message(
-                detail.isEmpty ? "Traceroute 未返回路由节点。" : detail
+                detail.isEmpty ? L10n.t("Traceroute 未返回路由节点。", "Traceroute returned no hops.") : detail
             )
         }
         return hops

@@ -1,6 +1,6 @@
-import NetProbeCore
+import MacNetworkToolCore
 
 @MainActor
 enum AppServices {
-    static let model = NetProbeModel()
+    static let model = MacNetworkToolModel()
 }

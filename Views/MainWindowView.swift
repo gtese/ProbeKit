@@ -1,10 +1,11 @@
-import NetProbeCore
+import MacNetworkToolCore
 import SwiftUI
 
 struct MainWindowView: View {
-    let model: NetProbeModel
+    let model: MacNetworkToolModel
 
     var body: some View {
+        let _ = model.language
         NavigationSplitView {
             SidebarView(model: model)
                 .navigationSplitViewColumnWidth(min: 194, ideal: 214, max: 238)
@@ -13,6 +14,7 @@ struct MainWindowView: View {
                 HeaderView(model: model)
                 Divider()
                 detailContent
+                    .id(model.language)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(.thinMaterial)
@@ -31,6 +33,10 @@ struct MainWindowView: View {
             ServiceAuthView(model: model)
         case .whois:
             WhoisView(model: model)
+        case .dns:
+            DNSLookupView(model: model)
+        case .geoIP:
+            GeoIPView(model: model)
         case .subnet:
             SubnetScanView(model: model)
         case .route:

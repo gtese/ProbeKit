@@ -74,10 +74,10 @@ public struct ServiceAuthProbeService: Sendable {
     ) throws -> Data {
         let host = try normalizedHost(request.host)
         guard !request.username.isEmpty else {
-            throw ServiceAuthProbeError.message("请输入用户名或 Bind DN。")
+            throw ServiceAuthProbeError.message(L10n.t("请输入用户名或 Bind DN。", "Enter a username or Bind DN."))
         }
         guard !request.password.isEmpty else {
-            throw ServiceAuthProbeError.message("请输入密码。")
+            throw ServiceAuthProbeError.message(L10n.t("请输入密码。", "Enter a password."))
         }
         try validateCredential(request.username)
         try validateCredential(request.password)
@@ -166,7 +166,7 @@ public struct ServiceAuthProbeService: Sendable {
             !host.contains(where: \.isWhitespace),
             !host.contains(where: { "/?#@\"\\".contains($0) })
         else {
-            throw ServiceAuthProbeError.message("目标主机格式无效。")
+            throw ServiceAuthProbeError.message(L10n.t("目标主机格式无效。", "Invalid target host."))
         }
         return host.contains(":") ? "[\(host)]" : host
     }
@@ -178,7 +178,7 @@ public struct ServiceAuthProbeService: Sendable {
             !value.contains("\r"),
             !value.contains("\0")
         else {
-            throw ServiceAuthProbeError.message("用户名或密码包含不支持的字符。")
+            throw ServiceAuthProbeError.message(L10n.t("用户名或密码包含不支持的字符。", "The username or password contains unsupported characters."))
         }
     }
 
@@ -204,15 +204,15 @@ public struct ServiceAuthProbeService: Sendable {
     ) -> String {
         switch outcome {
         case .authenticated:
-            return "服务器已接受用户名和密码。"
+            return L10n.t("服务器已接受用户名和密码。", "The server accepted the username and password.")
         case .rejected:
-            return "服务器拒绝了用户名或密码。"
+            return L10n.t("服务器拒绝了用户名或密码。", "The server rejected the username or password.")
         case .unreachable:
-            return "无法建立到目标端口的网络连接。"
+            return L10n.t("无法建立到目标端口的网络连接。", "Could not connect to the target port.")
         case .timeout:
-            return "在限定时间内未完成连接或认证。"
+            return L10n.t("在限定时间内未完成连接或认证。", "Connection or authentication did not finish before timeout.")
         case .tlsFailure:
-            return "TLS 握手或证书验证失败。请检查端口、证书和加密模式。"
+            return L10n.t("TLS 握手或证书验证失败。请检查端口、证书和加密模式。", "TLS handshake or certificate validation failed. Check the port, certificate and security mode.")
         case .failed:
             let cleaned = sanitizedServerError(
                 serverError,
@@ -220,7 +220,7 @@ public struct ServiceAuthProbeService: Sendable {
                 password: password
             )
             return cleaned.isEmpty
-                ? "认证检测失败（错误代码 \(status)）。"
+                ? L10n.t("认证检测失败（错误代码 \(status)）。", "Login check failed (error \(status)).")
                 : cleaned
         }
     }

@@ -20,6 +20,18 @@ public struct DiagnosticsClient: Sendable {
     public typealias SubnetScanAction = @Sendable (
         SubnetScanRequest
     ) -> AsyncThrowingStream<SubnetScanResult, Error>
+    public typealias PublicIPAction = @Sendable () async throws -> PublicIPResult
+    public typealias DNSLookupAction = @Sendable (
+        String,
+        DNSLookupMode
+    ) async throws -> DNSLookupResult
+    public typealias DNSObserveAction = @Sendable (
+        String,
+        DNSLookupMode,
+        TimeInterval,
+        TimeInterval
+    ) -> AsyncThrowingStream<DNSWatchSample, Error>
+    public typealias GeoIPAction = @Sendable (String) async throws -> GeoIPResult
     public typealias RouteAction = @Sendable (String) async throws -> RouteSnapshot
     public typealias InterfaceAction = @Sendable () async -> [NetworkInterfaceInfo]
 
@@ -30,6 +42,10 @@ public struct DiagnosticsClient: Sendable {
     public let serviceAuth: ServiceAuthAction
     public let whois: WhoisAction
     public let subnetScan: SubnetScanAction
+    public let publicIP: PublicIPAction
+    public let dnsLookup: DNSLookupAction
+    public let dnsObserve: DNSObserveAction
+    public let geoIP: GeoIPAction
     public let route: RouteAction
     public let interfaces: InterfaceAction
 
@@ -42,7 +58,11 @@ public struct DiagnosticsClient: Sendable {
         serviceAuth: ServiceAuthAction? = nil,
         pingStream: PingStreamAction? = nil,
         whois: WhoisAction? = nil,
-        subnetScan: SubnetScanAction? = nil
+        subnetScan: SubnetScanAction? = nil,
+        publicIP: PublicIPAction? = nil,
+        dnsLookup: DNSLookupAction? = nil,
+        dnsObserve: DNSObserveAction? = nil,
+        geoIP: GeoIPAction? = nil
     ) {
         self.ping = ping
         self.ports = ports
@@ -106,6 +126,26 @@ public struct DiagnosticsClient: Sendable {
                 continuation.finish()
             }
         }
+        self.publicIP = publicIP ?? {
+            throw ProbeError.message(
+                L10n.t("公网 IP 服务尚未配置。", "Public IP service is not configured.")
+            )
+        }
+        self.dnsLookup = dnsLookup ?? { _, _ in
+            throw ProbeError.message(
+                L10n.t("DNS 服务尚未配置。", "DNS service is not configured.")
+            )
+        }
+        self.dnsObserve = dnsObserve ?? { _, _, _, _ in
+            AsyncThrowingStream { continuation in
+                continuation.finish()
+            }
+        }
+        self.geoIP = geoIP ?? { _ in
+            throw ProbeError.message(
+                L10n.t("归属地服务尚未配置。", "Geolocation service is not configured.")
+            )
+        }
     }
 
     public static let live: DiagnosticsClient = {
@@ -114,6 +154,9 @@ public struct DiagnosticsClient: Sendable {
         let serviceAuth = ServiceAuthProbeService(runner: runner)
         let whois = WhoisService(runner: runner)
         let subnetScan = SubnetScanService()
+        let publicIP = PublicIPService()
+        let dnsLookup = DNSLookupService(runner: runner)
+        let geoIP = GeoIPService()
         return DiagnosticsClient(
             ping: { host, count, interval in
                 try await PingService(runner: runner).run(
@@ -164,6 +207,23 @@ public struct DiagnosticsClient: Sendable {
             },
             subnetScan: { request in
                 subnetScan.stream(request: request)
+            },
+            publicIP: {
+                try await publicIP.fetch()
+            },
+            dnsLookup: { domain, mode in
+                try await dnsLookup.lookup(domain: domain, mode: mode)
+            },
+            dnsObserve: { domain, mode, duration, interval in
+                dnsLookup.observe(
+                    domain: domain,
+                    mode: mode,
+                    durationSeconds: duration,
+                    intervalSeconds: interval
+                )
+            },
+            geoIP: { ip in
+                try await geoIP.lookup(ip: ip)
             }
         )
     }()

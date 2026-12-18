@@ -1,4 +1,4 @@
-import NetProbeCore
+import MacNetworkToolCore
 import SwiftUI
 
 struct SurfaceCardModifier: ViewModifier {

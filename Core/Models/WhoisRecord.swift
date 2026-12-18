@@ -9,11 +9,11 @@ public enum WhoisQueryKind: String, Codable, Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .domain: "域名"
+        case .domain: L10n.t("域名", "Domain")
         case .ipv4: "IPv4"
         case .ipv6: "IPv6"
         case .asn: "ASN"
-        case .unknown: "通用查询"
+        case .unknown: L10n.t("通用查询", "General")
         }
     }
 }

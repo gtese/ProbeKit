@@ -3,30 +3,30 @@
 import PackageDescription
 
 let package = Package(
-    name: "NetProbe",
+    name: "MacNetworkTool",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "NetProbe", targets: ["NetProbe"]),
-        .library(name: "NetProbeCore", targets: ["NetProbeCore"]),
-        .executable(name: "NetProbeTestRunner", targets: ["NetProbeTestRunner"])
+        .executable(name: "MacNetworkTool", targets: ["MacNetworkTool"]),
+        .library(name: "MacNetworkToolCore", targets: ["MacNetworkToolCore"]),
+        .executable(name: "MacNetworkToolTestRunner", targets: ["MacNetworkToolTestRunner"])
     ],
     targets: [
         .target(
-            name: "NetProbeCore",
+            name: "MacNetworkToolCore",
             path: "Core"
         ),
         .executableTarget(
-            name: "NetProbe",
-            dependencies: ["NetProbeCore"],
+            name: "MacNetworkTool",
+            dependencies: ["MacNetworkToolCore"],
             path: ".",
-            exclude: [".git", ".codex", ".build", "Core", "dist", "docs", "README.md", "script", "Tests"],
+            exclude: [".git", ".circleci", ".codex", ".build", "Core", "dist", "docs", "README.md", "script", "Tests"],
             sources: ["App", "Views"],
             linkerSettings: [.linkedFramework("Charts")]
         ),
         .executableTarget(
-            name: "NetProbeTestRunner",
-            dependencies: ["NetProbeCore"],
-            path: "Tests/NetProbeTestRunner"
+            name: "MacNetworkToolTestRunner",
+            dependencies: ["MacNetworkToolCore"],
+            path: "Tests/MacNetworkToolTestRunner"
         )
     ]
 )
