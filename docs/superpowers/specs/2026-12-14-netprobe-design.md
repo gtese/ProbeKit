@@ -17,6 +17,8 @@ Mac Network Tool 是一个由 Linyiyao 开发的原生 macOS 网络诊断应用�
 - 域名解析：支持 A、AAAA、CNAME、MX、NS、TXT；标准递归与权威直连（RD=0、随机 ID、0x20 大小写随机化）模式，以及 30 秒/5 分钟/30 分钟长时间观测。
 - IP 归属地：使用免费无密钥 HTTPS 引擎 ipwho.is，失败回退 ipapi.co。
 - 本机公网 IP：使用 api.ipify.org，失败回退 api64.ipify.org。
+- 带宽测试：原生 TCP 吞吐测试，可作为服务端或客户端，支持上传/下载、并发流和实时 Mbps。
+- 掩码计算器：计算网络地址、广播地址、可用 IP、二进制网络位，并可按期望主机数反推前缀。
 - 双语与作者：中文/English 即时切换；侧栏与元数据显示作者 Linyiyao。
 - TCP：区分开放、超时/过滤、拒绝或不可达。
 - UDP：按端口发送 DNS、NTP、SNMP、STUN、TFTP、NetBIOS、mDNS、LLMNR、CoAP、Memcached 等协议级探测包，并区分收到响应、端口不可达、无响应/无法确认、发送失败。
@@ -37,8 +39,10 @@ Mac Network Tool 是一个由 Linyiyao 开发的原生 macOS 网络诊断应用�
 5. 域名解析
 6. IP 归属地
 7. 网段扫描
-8. 路由
-9. 本机网络
+8. 带宽测试
+9. 掩码计算器
+10. 路由
+11. 本机网络
 
 顶部统一显示目标主机与运行/取消按钮。每个详情页独立保留最近一次结果，切换页面不会丢失。
 

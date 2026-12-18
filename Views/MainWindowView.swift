@@ -37,8 +37,12 @@ struct MainWindowView: View {
             DNSLookupView(model: model)
         case .geoIP:
             GeoIPView(model: model)
+        case .bandwidth:
+            BandwidthView(model: model)
         case .subnet:
             SubnetScanView(model: model)
+        case .networkCalculator:
+            NetworkCalculatorView(model: model)
         case .route:
             RouteView(model: model)
         case .interfaces:

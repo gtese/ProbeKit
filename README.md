@@ -10,7 +10,9 @@
 - **WHOIS**：域名、IPv4、IPv6、ASN 注册归属与原始响应。
 - **域名解析**：A、AAAA、CNAME、MX、NS、TXT；支持权威服务器直连和长时观测，排除递归 DNS 缓存。
 - **IP 归属地**：使用免费无密钥在线引擎查询国家、城市、ISP、ASN 和坐标。
+- **带宽测试**：iperf 风格原生 TCP 吞吐测试，可运行服务端或客户端，支持上传/下载和多并发流。
 - **网段扫描**：IPv4 CIDR/地址范围的 ICMP 存活与指定 TCP 端口开放检测。
+- **掩码计算器**：网络地址、广播地址、有效 IP、二进制网络位，以及按期望主机数反推掩码。
 - **路由**：默认网关、出口接口、MTU 与最多 20 跳 Traceroute。
 - **本机网络**：IPv4/IPv6 接口、链路状态和当前公网 IP。
 
@@ -31,8 +33,8 @@
 ## 下载安装
 
 - 最新版本：[GitHub Releases](https://github.com/gtese/netprobe/releases/latest)
-- 当前版本：`1.0.0`，macOS 14 及以上，Apple Silicon（arm64）。
-- 下载 `MacNetworkTool-1.0.0-macOS-arm64.zip`，解压后将 `Mac Network Tool.app` 移到“应用程序”文件夹。
+- 当前版本：`1.1.0`，macOS 14 及以上，Apple Silicon（arm64）。
+- 下载 `MacNetworkTool-1.1.0-macOS-arm64.zip`，解压后将 `Mac Network Tool.app` 移到“应用程序”文件夹。
 - 当前构建使用 ad-hoc 本地签名，未经过 Apple 公证。首次启动若被拦截，请在 Finder 中右键应用并选择“打开”。
 
 ## 主要说明
@@ -93,6 +95,23 @@
 - 点击开始后并行获取接口和公网 IP；公网 IP 使用 HTTPS `api.ipify.org`，失败时回退 `api64.ipify.org`。
 - 显示公网 IP 类型、来源和更新时间，支持一键复制。公网 IP 由外部服务观察，可能受代理/VPN 影响。
 
+### 带宽测试（iperf 风格）
+
+- App 可作为 **客户端** 或 **服务端**，默认端口 `5201`。
+- 客户端支持上传、下载、5/10/30 秒时长和 1–8 条并发 TCP 流。
+- 服务端监听所有 IPv4 接口，持续运行直到手动取消，并逐流显示完成结果。
+- 实时显示 Mbps、累计传输量、活动流、端口和每个流的速率。
+- 使用原生 POSIX Socket 和自定义轻量 TCP 测试协议，无第三方运行时依赖。
+- 测试数据不加密，仅建议在可信局域网使用。
+
+### 网络掩码与有效 IP 计算
+
+- 输入 IPv4 地址和 `/24` 或 `255.255.255.0` 形式的掩码。
+- 输出前缀、子网掩码、反掩码、网络地址、广播地址、首/末可用 IP、总地址数、有效主机数。
+- 显示地址类别、私有/公有/回环/链路本地范围和 IP、掩码、网络地址二进制。
+- 支持输入期望主机数反推最合适掩码，例如 500 台主机推荐 `/23`（510 个有效地址）。
+- 传统子网排除网络地址和广播地址；`/31` 按点对点 2 个地址、`/32` 按单主机 1 个地址计算。
+
 ## 系统要求
 
 - macOS 14 或更高版本。
@@ -111,7 +130,7 @@
 产物：
 
 - App：`dist/Mac Network Tool.app`
-- 压缩包：`dist/MacNetworkTool-1.0.0-macOS-arm64.zip`
+- 压缩包：`dist/MacNetworkTool-1.1.0-macOS-arm64.zip`
 
 ## 测试与 CI
 
@@ -120,7 +139,7 @@
 ./script/test.sh --online-smoke
 ```
 
-- 自动测试当前包含 43 项，覆盖解析、模型、真实回环网络和全部既有功能。
+- 自动测试当前包含 46 项，覆盖解析、模型、真实回环网络、带宽上传/下载和掩码计算。
 - `--online-smoke` 显式请求公网服务，验证公网 IP、递归 DNS、权威直连 DNS 和 IP 归属地。
 - CircleCI 配置位于 `.circleci/config.yml`，在 Apple Silicon macOS executor 上执行测试、构建、签名、校验和归档。
 

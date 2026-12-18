@@ -7,7 +7,9 @@ public enum DiagnosticTool: String, CaseIterable, Identifiable, Sendable {
     case whois
     case dns
     case geoIP
+    case bandwidth
     case subnet
+    case networkCalculator
     case route
     case interfaces
 
@@ -21,7 +23,9 @@ public enum DiagnosticTool: String, CaseIterable, Identifiable, Sendable {
         case .whois: "WHOIS"
         case .dns: L10n.t("域名解析", "DNS Lookup")
         case .geoIP: L10n.t("IP 归属地", "IP Geolocation")
+        case .bandwidth: L10n.t("带宽测试", "Bandwidth Test")
         case .subnet: L10n.t("网段扫描", "Subnet Scan")
+        case .networkCalculator: L10n.t("掩码计算器", "Subnet Calculator")
         case .route: L10n.t("路由", "Route")
         case .interfaces: L10n.t("本机网络", "Local Network")
         }
@@ -35,7 +39,9 @@ public enum DiagnosticTool: String, CaseIterable, Identifiable, Sendable {
         case .whois: L10n.t("域名、IP 与 ASN 注册信息", "Domain, IP & ASN registry data")
         case .dns: L10n.t("DNS 记录与权威服务器观测", "DNS records & authoritative observation")
         case .geoIP: L10n.t("免费在线 IP 位置与运营商", "Free online IP location & ISP")
+        case .bandwidth: L10n.t("TCP 吞吐测试 · 客户端 / 服务端", "TCP throughput · client / server")
         case .subnet: L10n.t("IP 存活与端口开放", "Host alive & open ports")
+        case .networkCalculator: L10n.t("网络位、掩码与有效 IP 设计", "Network bits, masks & usable IPs")
         case .route: L10n.t("网关与 Traceroute", "Gateway & Traceroute")
         case .interfaces: L10n.t("接口地址、公网 IP 与链路", "Interfaces, public IP & link state")
         }
@@ -49,7 +55,9 @@ public enum DiagnosticTool: String, CaseIterable, Identifiable, Sendable {
         case .whois: "doc.text.magnifyingglass"
         case .dns: "text.magnifyingglass"
         case .geoIP: "mappin.and.ellipse"
+        case .bandwidth: "arrow.up.arrow.down.circle.fill"
         case .subnet: "square.grid.3x3.fill"
+        case .networkCalculator: "number.square.fill"
         case .route: "point.topleft.down.to.point.bottomright.curvepath"
         case .interfaces: "laptopcomputer"
         }

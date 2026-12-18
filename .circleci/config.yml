@@ -26,7 +26,7 @@ jobs:
       - run:
           name: Verify release archive
           command: |
-            artifact="dist/MacNetworkTool-1.0.0-macOS-arm64.zip"
+            artifact="dist/MacNetworkTool-1.1.0-macOS-arm64.zip"
             test -f "$artifact"
             verify_dir="$(mktemp -d)"
             /usr/bin/ditto -x -k "$artifact" "$verify_dir"
@@ -38,7 +38,7 @@ jobs:
             - .build
           key: mac-network-tool-build-v1-{{ checksum "Package.swift" }}
       - store_artifacts:
-          path: dist/MacNetworkTool-1.0.0-macOS-arm64.zip
+          path: dist/MacNetworkTool-1.1.0-macOS-arm64.zip
           destination: release
 
 workflows:

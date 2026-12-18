@@ -73,27 +73,7 @@ struct HeaderView: View {
                     } else {
                         Image(systemName: "play.fill")
                     }
-                    Text(
-                        model.isRunning
-                            ? L10n.t("取消", "Cancel")
-                            : (
-                                model.selectedTool == .whois
-                                    ? L10n.t("开始查询", "Run Query")
-                                    : (
-                                        model.selectedTool == .subnet
-                                            ? L10n.t("开始扫描", "Start Scan")
-                                            : (
-                                                model.selectedTool == .dns
-                                                    ? L10n.t("开始解析", "Resolve")
-                                                    : (
-                                                        model.selectedTool == .geoIP
-                                                            ? L10n.t("查询归属地", "Locate IP")
-                                                            : L10n.t("开始探测", "Start")
-                                                    )
-                                            )
-                                    )
-                            )
-                    )
+                    Text(actionTitle)
                 }
                 .frame(minWidth: 86)
             }
@@ -106,11 +86,35 @@ struct HeaderView: View {
     }
 
     private var showsBadge: Bool {
-        [.ping, .subnet, .dns, .geoIP].contains(model.selectedTool)
+        [.ping, .subnet, .dns, .geoIP, .bandwidth, .networkCalculator].contains(model.selectedTool)
     }
 
     private var showsTargetField: Bool {
-        ![.ping, .subnet, .interfaces].contains(model.selectedTool)
+        if model.selectedTool == .networkCalculator {
+            return false
+        }
+        if model.selectedTool == .bandwidth, model.bandwidthMode == .server {
+            return false
+        }
+        return ![.ping, .subnet, .interfaces].contains(model.selectedTool)
+    }
+
+    private var actionTitle: String {
+        if model.isRunning {
+            return L10n.t("取消", "Cancel")
+        }
+        switch model.selectedTool {
+        case .whois: return L10n.t("开始查询", "Run Query")
+        case .subnet: return L10n.t("开始扫描", "Start Scan")
+        case .dns: return L10n.t("开始解析", "Resolve")
+        case .geoIP: return L10n.t("查询归属地", "Locate IP")
+        case .bandwidth:
+            return model.bandwidthMode == .server
+                ? L10n.t("启动服务端", "Start Server")
+                : L10n.t("开始测速", "Start Test")
+        case .networkCalculator: return L10n.t("计算", "Calculate")
+        default: return L10n.t("开始探测", "Start")
+        }
     }
 
     private var badge: some View {
@@ -126,6 +130,12 @@ struct HeaderView: View {
         case .dns:
             badgeText = L10n.t("权威直连可排除递归缓存", "Authoritative mode bypasses recursive cache")
             badgeIcon = "text.magnifyingglass"
+        case .bandwidth:
+            badgeText = L10n.t("原生 TCP 吞吐测试", "Native TCP throughput test")
+            badgeIcon = "arrow.up.arrow.down.circle.fill"
+        case .networkCalculator:
+            badgeText = L10n.t("IPv4 掩码与有效 IP", "IPv4 masks & usable IPs")
+            badgeIcon = "number.square.fill"
         default:
             badgeText = L10n.t("免费在线引擎", "Free online engines")
             badgeIcon = "mappin.and.ellipse"
@@ -146,6 +156,8 @@ struct HeaderView: View {
             L10n.t("域名，例如 example.com", "Domain, e.g. example.com")
         case .geoIP:
             L10n.t("IP（留空查当前公网 IP）", "IP (blank = current public IP)")
+        case .bandwidth:
+            L10n.t("服务端 IP 或域名", "Server IP or domain")
         default:
             L10n.t("域名或 IP", "Domain or IP")
         }

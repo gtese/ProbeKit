@@ -500,6 +500,61 @@ run("Subnet parser: CIDR, ranges, host limits, and broadcast exclusion") {
     expect((try? SubnetTargetParser.parse("300.1.1.1").get()) == nil, "invalid IPv4")
 }
 
+run("IPv4 subnet calculator: mask, network, broadcast, and usable IPs") {
+    let result = try? IPv4SubnetCalculator.calculate(
+        ip: "192.168.1.10",
+        mask: "/24"
+    ).get()
+    expect(result?.prefix == 24, "/24 prefix")
+    expect(result?.subnetMask == "255.255.255.0", "/24 mask")
+    expect(result?.wildcardMask == "0.0.0.255", "/24 wildcard")
+    expect(result?.networkAddress == "192.168.1.0", "/24 network")
+    expect(result?.broadcastAddress == "192.168.1.255", "/24 broadcast")
+    expect(result?.firstUsableAddress == "192.168.1.1", "first usable")
+    expect(result?.lastUsableAddress == "192.168.1.254", "last usable")
+    expect(result?.totalAddresses == 256 && result?.usableAddresses == 254, "address counts")
+    expect(result?.addressClass == "C" && result?.scope == "私有地址", "class and scope")
+    expect(
+        result?.binaryMask == "11111111.11111111.11111111.00000000",
+        "binary mask"
+    )
+
+    let dotted = try? IPv4SubnetCalculator.calculate(
+        ip: "10.0.0.5",
+        mask: "255.255.255.252"
+    ).get()
+    expect(dotted?.prefix == 30 && dotted?.usableAddresses == 2, "dotted /30 mask")
+    let slash31 = try? IPv4SubnetCalculator.calculate(
+        ip: "192.0.2.0",
+        mask: "/31"
+    ).get()
+    expect(slash31?.usableAddresses == 2, "/31 point-to-point")
+    let slash32 = try? IPv4SubnetCalculator.calculate(
+        ip: "192.0.2.7",
+        mask: "/32"
+    ).get()
+    expect(slash32?.usableAddresses == 1, "/32 single host")
+    expect(
+        (try? IPv4SubnetCalculator.calculate(ip: "192.168.1.1", mask: "255.0.255.0").get()) == nil,
+        "non-contiguous mask rejected"
+    )
+}
+
+run("IPv4 mask designer: recommend prefix from desired hosts") {
+    let design500 = try? IPv4SubnetCalculator.design(
+        ip: "192.168.1.10",
+        desiredHosts: 500
+    ).get()
+    expect(design500?.calculation.prefix == 23, "500 hosts needs /23")
+    expect(design500?.calculation.usableAddresses == 510, "/23 usable hosts")
+    expect(design500?.calculation.networkAddress == "192.168.0.0", "design network")
+    expect(design500?.calculation.broadcastAddress == "192.168.1.255", "design broadcast")
+    expect(IPv4SubnetCalculator.prefix(forHosts: 254) == 24, "254 hosts uses /24")
+    expect(IPv4SubnetCalculator.prefix(forHosts: 2) == 30, "2 hosts uses traditional /30")
+    expect(IPv4SubnetCalculator.prefix(forHosts: 1) == 32, "1 host uses /32")
+    expect(IPv4SubnetCalculator.prefix(forHosts: 0) == nil, "zero hosts invalid")
+}
+
 run("Localization: Chinese and English switch") {
     let original = L10n.language
     L10n.language = .english
@@ -1245,6 +1300,62 @@ await runAsync("Live integration: unlimited ping stops only when consumer cancel
 
     expect(samples == 2, "infinite stream emitted until consumer stopped")
     expect(completed == false, "infinite ping has no automatic completion")
+}
+
+await runAsync("Live integration: bandwidth client and server upload/download") {
+    let service = BandwidthService()
+
+    func runTransfer(_ direction: BandwidthDirection) async -> BandwidthResult? {
+        let serverStream = service.stream(
+            request: BandwidthRequest(
+                mode: .server,
+                direction: direction,
+                host: "",
+                port: 0,
+                durationSeconds: 0,
+                streams: 1
+            )
+        )
+        let task = Task { () -> BandwidthResult? in
+            do {
+                for try await event in serverStream {
+                    guard case let .listening(port) = event else {
+                        continue
+                    }
+                    var clientResult: BandwidthResult?
+                    let clientStream = service.stream(
+                        request: BandwidthRequest(
+                            mode: .client,
+                            direction: direction,
+                            host: "127.0.0.1",
+                            port: port,
+                            durationSeconds: 0.35,
+                            streams: 2
+                        )
+                    )
+                    for try await clientEvent in clientStream {
+                        if case let .completed(result) = clientEvent {
+                            clientResult = result
+                        }
+                    }
+                    return clientResult
+                }
+            } catch {
+                return nil
+            }
+            return nil
+        }
+        return await task.value
+    }
+
+    let upload = await runTransfer(.upload)
+    let download = await runTransfer(.download)
+    expect(upload?.mode == .client, "upload result mode")
+    expect((upload?.totalBytes ?? 0) > 0, "upload transferred bytes")
+    expect((upload?.megabitsPerSecond ?? 0) > 0, "upload throughput")
+    expect(download?.direction == .download, "download result direction")
+    expect((download?.totalBytes ?? 0) > 0, "download transferred bytes")
+    expect((download?.megabitsPerSecond ?? 0) > 0, "download throughput")
 }
 
 await runAsync("Live integration: subnet ICMP discovers loopback") {

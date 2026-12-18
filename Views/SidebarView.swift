@@ -85,7 +85,7 @@ struct SidebarView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Linyiyao")
                             .font(.caption.weight(.semibold))
-                        Text(L10n.t("作者 · v1.0.0", "Author · v1.0.0"))
+                        Text(L10n.t("作者 · v1.1.0", "Author · v1.1.0"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -114,7 +114,9 @@ struct SidebarView: View {
         case .whois: .indigo
         case .dns: .mint
         case .geoIP: .red
+        case .bandwidth: .blue
         case .subnet: .cyan
+        case .networkCalculator: .yellow
         case .route: .orange
         case .interfaces: .purple
         }

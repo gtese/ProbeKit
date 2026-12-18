@@ -32,6 +32,9 @@ public struct DiagnosticsClient: Sendable {
         TimeInterval
     ) -> AsyncThrowingStream<DNSWatchSample, Error>
     public typealias GeoIPAction = @Sendable (String) async throws -> GeoIPResult
+    public typealias BandwidthAction = @Sendable (
+        BandwidthRequest
+    ) -> AsyncThrowingStream<BandwidthEvent, Error>
     public typealias RouteAction = @Sendable (String) async throws -> RouteSnapshot
     public typealias InterfaceAction = @Sendable () async -> [NetworkInterfaceInfo]
 
@@ -46,6 +49,7 @@ public struct DiagnosticsClient: Sendable {
     public let dnsLookup: DNSLookupAction
     public let dnsObserve: DNSObserveAction
     public let geoIP: GeoIPAction
+    public let bandwidth: BandwidthAction
     public let route: RouteAction
     public let interfaces: InterfaceAction
 
@@ -62,7 +66,8 @@ public struct DiagnosticsClient: Sendable {
         publicIP: PublicIPAction? = nil,
         dnsLookup: DNSLookupAction? = nil,
         dnsObserve: DNSObserveAction? = nil,
-        geoIP: GeoIPAction? = nil
+        geoIP: GeoIPAction? = nil,
+        bandwidth: BandwidthAction? = nil
     ) {
         self.ping = ping
         self.ports = ports
@@ -146,6 +151,11 @@ public struct DiagnosticsClient: Sendable {
                 L10n.t("归属地服务尚未配置。", "Geolocation service is not configured.")
             )
         }
+        self.bandwidth = bandwidth ?? { _ in
+            AsyncThrowingStream { continuation in
+                continuation.finish()
+            }
+        }
     }
 
     public static let live: DiagnosticsClient = {
@@ -157,6 +167,7 @@ public struct DiagnosticsClient: Sendable {
         let publicIP = PublicIPService()
         let dnsLookup = DNSLookupService(runner: runner)
         let geoIP = GeoIPService()
+        let bandwidth = BandwidthService()
         return DiagnosticsClient(
             ping: { host, count, interval in
                 try await PingService(runner: runner).run(
@@ -224,6 +235,9 @@ public struct DiagnosticsClient: Sendable {
             },
             geoIP: { ip in
                 try await geoIP.lookup(ip: ip)
+            },
+            bandwidth: { request in
+                bandwidth.stream(request: request)
             }
         )
     }()

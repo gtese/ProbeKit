@@ -6,8 +6,8 @@ PRODUCT_NAME="MacNetworkTool"
 APP_NAME="Mac Network Tool"
 BUNDLE_ID="com.linyiyao.MacNetworkTool"
 MIN_SYSTEM_VERSION="14.0"
-VERSION="1.0.0"
-BUILD_NUMBER="10"
+VERSION="1.1.0"
+BUILD_NUMBER="11"
 ARCHITECTURE="$(uname -m)"
 
 case "$MODE" in

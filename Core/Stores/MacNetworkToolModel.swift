@@ -34,6 +34,14 @@ public final class MacNetworkToolModel {
     public var dnsMode: DNSLookupMode = .normal
     public var dnsWatchEnabled = false
     public var dnsWatchDuration: DNSWatchDuration = .minutes5
+    public var bandwidthMode: BandwidthMode = .client
+    public var bandwidthDirection: BandwidthDirection = .upload
+    public var bandwidthPort = 5_201
+    public var bandwidthDuration = 10.0
+    public var bandwidthStreams = 4
+    public var networkCalculatorIP = "192.168.1.10"
+    public var networkCalculatorMask = "255.255.255.0"
+    public var networkCalculatorDesiredHosts = 254
 
     public private(set) var isRunning = false
     public private(set) var activeTool: DiagnosticTool?
@@ -72,6 +80,16 @@ public final class MacNetworkToolModel {
     public private(set) var geoIPResult: GeoIPResult?
     public private(set) var geoIPError: String?
 
+    public private(set) var bandwidthListeningPort: UInt16?
+    public private(set) var bandwidthTotalBytes: Int64 = 0
+    public private(set) var bandwidthInstantMbps = 0.0
+    public private(set) var bandwidthResults: [BandwidthResult] = []
+    public private(set) var bandwidthError: String?
+
+    public private(set) var networkCalculation: IPv4SubnetCalculation?
+    public private(set) var networkDesign: IPv4MaskDesign?
+    public private(set) var networkCalculatorError: String?
+
     public private(set) var routeHops: [RouteHop] = []
     public private(set) var defaultRoute: DefaultRoute?
     public private(set) var routeError: String?
@@ -81,6 +99,7 @@ public final class MacNetworkToolModel {
 
     @ObservationIgnored private let client: DiagnosticsClient
     @ObservationIgnored private var runTask: Task<Void, Never>?
+    @ObservationIgnored private var bandwidthSnapshots: [Int: BandwidthSnapshot] = [:]
 
     public init(client: DiagnosticsClient = .live) {
         self.client = client
@@ -88,6 +107,10 @@ public final class MacNetworkToolModel {
 
     public var pingResult: PingResult? {
         pingRuns.first?.result
+    }
+
+    public var bandwidthActiveStreamCount: Int {
+        bandwidthSnapshots.count
     }
 
     public func startSelected() {
@@ -149,6 +172,14 @@ public final class MacNetworkToolModel {
         }
         if tool == .geoIP {
             await runGeoIPLookup()
+            return
+        }
+        if tool == .bandwidth {
+            await runBandwidthTest()
+            return
+        }
+        if tool == .networkCalculator {
+            calculateNetworkMask()
             return
         }
 
@@ -660,6 +691,111 @@ public final class MacNetworkToolModel {
             return
         } catch {
             geoIPError = error.localizedDescription
+        }
+    }
+
+    private func runBandwidthTest() async {
+        guard (1...65_535).contains(bandwidthPort) else {
+            bandwidthError = L10n.t("端口必须在 1–65535 之间。", "Port must be between 1 and 65535.")
+            return
+        }
+        guard (1...8).contains(bandwidthStreams) else {
+            bandwidthError = L10n.t("并发流数量必须在 1–8 之间。", "Stream count must be between 1 and 8.")
+            return
+        }
+        let host: String
+        switch bandwidthMode {
+        case .server:
+            host = ""
+        case .client:
+            guard let normalizedHost else {
+                bandwidthError = L10n.t("请输入有效的服务端主机名或 IP。", "Enter a valid server hostname or IP.")
+                return
+            }
+            host = normalizedHost
+        }
+
+        let request = BandwidthRequest(
+            mode: bandwidthMode,
+            direction: bandwidthDirection,
+            host: host,
+            port: UInt16(bandwidthPort),
+            durationSeconds: max(bandwidthDuration, 1),
+            streams: bandwidthStreams
+        )
+        bandwidthError = nil
+        bandwidthListeningPort = nil
+        bandwidthTotalBytes = 0
+        bandwidthInstantMbps = 0
+        bandwidthResults = []
+        bandwidthSnapshots = [:]
+        isRunning = true
+        activeTool = .bandwidth
+        defer {
+            isRunning = false
+            activeTool = nil
+            bandwidthInstantMbps = 0
+        }
+
+        do {
+            for try await event in client.bandwidth(request) {
+                try Task.checkCancellation()
+                applyBandwidthEvent(event)
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            bandwidthError = error.localizedDescription
+        }
+    }
+
+    public func calculateNetworkMask() {
+        networkCalculatorError = nil
+        switch IPv4SubnetCalculator.calculate(
+            ip: networkCalculatorIP,
+            mask: networkCalculatorMask
+        ) {
+        case let .success(result):
+            networkCalculation = result
+        case let .failure(error):
+            networkCalculation = nil
+            networkCalculatorError = error.localizedDescription
+        }
+    }
+
+    public func designNetworkMask() {
+        networkCalculatorError = nil
+        switch IPv4SubnetCalculator.design(
+            ip: networkCalculatorIP,
+            desiredHosts: networkCalculatorDesiredHosts
+        ) {
+        case let .success(result):
+            networkDesign = result
+            networkCalculation = result.calculation
+        case let .failure(error):
+            networkDesign = nil
+            networkCalculatorError = error.localizedDescription
+        }
+    }
+
+    private func applyBandwidthEvent(_ event: BandwidthEvent) {
+        switch event {
+        case let .listening(port):
+            bandwidthListeningPort = port
+        case let .progress(snapshot):
+            let previous = bandwidthSnapshots[snapshot.streamID]?.bytes ?? 0
+            if snapshot.bytes > previous {
+                bandwidthTotalBytes += snapshot.bytes - previous
+            }
+            bandwidthSnapshots[snapshot.streamID] = snapshot
+            bandwidthInstantMbps = bandwidthSnapshots.values
+                .reduce(0) { $0 + $1.megabitsPerSecond }
+        case let .completed(result):
+            bandwidthResults.insert(result, at: 0)
+            if result.mode == .client {
+                bandwidthTotalBytes = result.totalBytes
+                bandwidthInstantMbps = result.megabitsPerSecond
+            }
         }
     }
 
