@@ -1,8 +1,8 @@
-import MacNetworkToolCore
+import ProbeKitCore
 import SwiftUI
 
 struct RouteView: View {
-    let model: MacNetworkToolModel
+    let model: ProbeKitModel
 
     var body: some View {
         ScrollView {
@@ -38,7 +38,7 @@ struct RouteView: View {
                     EmptyProbeView(
                         systemImage: "point.topleft.down.to.point.bottomright.curvepath",
                         title: "查看数据包经过的路径",
-                        detail: "开始探测后，Mac Network Tool 会显示默认网关以及最多 20 跳的 Traceroute 结果。"
+                        detail: "开始探测后，ProbeKit 会显示默认网关以及最多 20 跳的 Traceroute 结果。"
                     )
                     .frame(minHeight: 340)
                 }

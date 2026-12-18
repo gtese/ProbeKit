@@ -1,9 +1,9 @@
 import AppKit
-import MacNetworkToolCore
+import ProbeKitCore
 import SwiftUI
 
 struct GeoIPView: View {
-    let model: MacNetworkToolModel
+    let model: ProbeKitModel
 
     var body: some View {
         ScrollView {
@@ -45,8 +45,8 @@ struct GeoIPView: View {
                         systemImage: "mappin.and.ellipse",
                         title: L10n.t("IP 归属地与运营商查询", "IP geolocation and ISP lookup"),
                         detail: L10n.t(
-                            "在右上角输入 IPv4 或 IPv6；留空后点击“查询归属地”可自动识别当前公网 IP。查询使用无需密钥的免费在线接口。",
-                            "Enter an IPv4 or IPv6 address in the upper-right field, or leave it empty and run the lookup to detect your public IP. Uses free online APIs without keys."
+                            "在右上角输入 IPv4、IPv6 或域名（域名会自动解析为 IP）；留空则识别当前公网 IP。查询使用无需密钥的免费在线接口。",
+                            "Enter an IPv4, IPv6 or domain (domains are resolved to IP), or leave it empty to detect your public IP. Uses free online APIs without keys."
                         )
                     )
                     .frame(minHeight: 380)

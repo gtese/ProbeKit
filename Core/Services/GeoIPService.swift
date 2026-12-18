@@ -1,13 +1,19 @@
+import Darwin
 import Foundation
 
 public struct GeoIPService: Sendable {
     public init() {}
 
     public func lookup(ip input: String) async throws -> GeoIPResult {
-        let ip = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard ip.isEmpty || IPAddressClassifier.isValid(ip) else {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ip: String
+        if value.isEmpty || IPAddressClassifier.isValid(value) {
+            ip = value
+        } else if let resolved = Self.resolveDomain(value) {
+            ip = resolved
+        } else {
             throw ProbeError.message(
-                L10n.t("请输入有效的 IPv4 或 IPv6 地址，留空可查询当前公网 IP。", "Enter a valid IPv4 or IPv6 address, or leave empty for your public IP.")
+                L10n.t("请输入有效的 IPv4、IPv6 或域名，留空可查询当前公网 IP。", "Enter a valid IPv4, IPv6 or domain, or leave empty for your public IP.")
             )
         }
 
@@ -79,6 +85,53 @@ public struct GeoIPService: Sendable {
         )
     }
 
+    public static func resolveDomain(_ input: String) -> String? {
+        let domain = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard
+            domain.contains("."),
+            !domain.hasPrefix("-"),
+            !domain.contains(where: \.isWhitespace),
+            !domain.contains(where: { "/?#@\"\\".contains($0) })
+        else {
+            return nil
+        }
+        var hints = addrinfo()
+        hints.ai_family = AF_UNSPEC
+        hints.ai_socktype = SOCK_STREAM
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard domain.withCString({
+            getaddrinfo($0, "80", &hints, &result)
+        }) == 0, let first = result else {
+            return nil
+        }
+        defer { freeaddrinfo(first) }
+
+        var cursor: UnsafeMutablePointer<addrinfo>? = first
+        while let info = cursor {
+            var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let status = getnameinfo(
+                info.pointee.ai_addr,
+                info.pointee.ai_addrlen,
+                &buffer,
+                socklen_t(buffer.count),
+                nil,
+                0,
+                NI_NUMERICHOST
+            )
+            if status == 0 {
+                let bytes = buffer.prefix(while: { $0 != 0 }).map {
+                    UInt8(bitPattern: $0)
+                }
+                let address = String(decoding: bytes, as: UTF8.self)
+                if IPAddressClassifier.isValid(address) {
+                    return address
+                }
+            }
+            cursor = info.pointee.ai_next
+        }
+        return nil
+    }
+
     private func queryIPWho(ip: String) async throws -> GeoIPResult {
         let endpoint = ip.isEmpty ? "https://ipwho.is/" : "https://ipwho.is/\(ip)"
         let data = try await Self.fetch(endpoint)
@@ -107,7 +160,7 @@ public struct GeoIPService: Sendable {
         }
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
-        request.setValue("MacNetworkTool/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("ProbeKit/1.2", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode) else {

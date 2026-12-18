@@ -1,8 +1,8 @@
-import MacNetworkToolCore
+import ProbeKitCore
 import SwiftUI
 
 struct SubnetScanView: View {
-    let model: MacNetworkToolModel
+    let model: ProbeKitModel
 
     var body: some View {
         ScrollView {

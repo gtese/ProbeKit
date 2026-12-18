@@ -1,6 +1,6 @@
 import Darwin
 import Foundation
-import MacNetworkToolCore
+import ProbeKitCore
 
 L10n.language = .chinese
 
@@ -30,11 +30,13 @@ if CommandLine.arguments.contains("--online-smoke") {
         }
         print("PASS  Online authoritative DNS: \(authoritative.records.count) records via \(authoritative.servers.count) servers")
 
-        let geo = try await GeoIPService().lookup(ip: "1.1.1.1")
-        guard !geo.country.isEmpty, !geo.provider.isEmpty else {
+        let geo = try await GeoIPService().lookup(ip: "example.com")
+        guard IPAddressClassifier.isValid(geo.ip),
+              !geo.country.isEmpty,
+              !geo.provider.isEmpty else {
             throw ProbeError.message("geolocation returned empty result")
         }
-        print("PASS  Online geolocation: \(geo.countryCode) via \(geo.provider)")
+        print("PASS  Online geolocation (domain resolved): \(geo.countryCode) via \(geo.provider)")
         exit(0)
     } catch {
         print("FAIL  Online smoke: \(error.localizedDescription)")
@@ -237,7 +239,7 @@ func mockSMTP(
     descriptor: Int32,
     rejectsCredentials: Bool
 ) {
-    mockWrite(descriptor, "220 localhost MacNetworkTool test SMTP\r\n")
+    mockWrite(descriptor, "220 localhost ProbeKit test SMTP\r\n")
     while true {
         let line = mockReadLine(descriptor)
         guard !line.isEmpty else {
@@ -286,7 +288,7 @@ func mockFTP(
     descriptor: Int32,
     rejectsCredentials: Bool
 ) {
-    mockWrite(descriptor, "220 localhost MacNetworkTool test FTP\r\n")
+    mockWrite(descriptor, "220 localhost ProbeKit test FTP\r\n")
     while true {
         let line = mockReadLine(descriptor)
         guard !line.isEmpty else {
@@ -377,9 +379,28 @@ run("Ping targets: multiline, deduplication, validation, and batch limit") {
         "more than eight targets rejected"
     )
 
-    let model = MacNetworkToolModel()
+    let model = ProbeKitModel()
     expect(model.pingCount == 100, "100 packets is the default")
     expect(model.pingLimitEnabled == false, "unlimited ping is the default")
+    expect(model.targetHost == "example.com", "default shared target is example.com")
+    expect(model.pingTargetsInput == "example.com", "default Ping target is example.com")
+    expect(model.portMode == .common && model.transport == .tcp, "port scan defaults")
+    expect(model.serviceAuthService == .smtp && model.serviceAuthPort == 587, "login defaults")
+    expect(model.whoisServer.isEmpty, "WHOIS auto server default")
+    expect(model.subnetInput == "192.168.1.0/24", "subnet default")
+    expect(model.dnsMode == .normal && !model.dnsWatchEnabled, "DNS defaults")
+    expect(
+        model.bandwidthMode == .server
+            && model.bandwidthPort == 5_201
+            && model.bandwidthStreams == 4,
+        "bandwidth defaults"
+    )
+    expect(
+        model.networkCalculatorIP == "192.168.1.10"
+            && model.networkCalculatorMask == "255.255.255.0"
+            && model.networkCalculatorDesiredHosts == 254,
+        "mask calculator defaults"
+    )
 }
 
 run("Traceroute parser: hops, latency, and timeouts") {
@@ -790,7 +811,7 @@ await runAsync("Model: ping result updates after a successful run") {
         route: { _ in RouteSnapshot(hops: [], defaultRoute: nil) },
         interfaces: { [] }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.pingTargetsInput = "127.0.0.1"
     model.pingCount = 4
     model.pingLimitEnabled = true
@@ -810,7 +831,7 @@ await runAsync("Model: invalid host is rejected before starting") {
         route: { _ in throw ProbeError.message("must not run") },
         interfaces: { [] }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .route
     model.targetHost = "   "
 
@@ -827,7 +848,7 @@ await runAsync("Model: invalid port expression stops before probing") {
         route: { _ in throw ProbeError.message("must not run") },
         interfaces: { [] }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .ports
     model.portMode = .custom
     model.portSpec = "80-70"
@@ -868,7 +889,7 @@ await runAsync("Model: exhaustive scan lists only detected ports") {
             }
         }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .ports
     model.portMode = .all
 
@@ -897,7 +918,7 @@ await runAsync("Model: service authentication result and password clearing") {
             )
         }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .serviceAuth
     model.targetHost = "127.0.0.1"
     model.serviceAuthService = .smtp
@@ -957,7 +978,7 @@ await runAsync("Model: multiple ping targets update independently") {
             }
         }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.pingTargetsInput = "one.example, two.example\none.example"
     model.pingLimitEnabled = true
     model.pingCount = 4
@@ -1001,7 +1022,7 @@ await runAsync("Model: WHOIS query uses optional server and stores record") {
             )
         }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .whois
     model.targetHost = "example.com"
     model.whoisServer = "whois.test"
@@ -1039,7 +1060,7 @@ await runAsync("Model: subnet scan updates detected and not-detected targets") {
             }
         }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .subnet
     model.subnetInput = "192.168.0.0/30"
     model.subnetMode = .ports
@@ -1080,7 +1101,7 @@ await runAsync("Model: local network loads public IP alongside interfaces") {
             )
         }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .interfaces
 
     await model.runSelected()
@@ -1141,7 +1162,7 @@ await runAsync("Model: DNS normal lookup and long observation change detection")
             }
         }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .dns
     model.targetHost = "example.com"
     await model.runSelected()
@@ -1184,7 +1205,7 @@ await runAsync("Model: geolocation lookup stores free engine result") {
             )
         }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .geoIP
     model.targetHost = "1.1.1.1"
 
@@ -1207,7 +1228,7 @@ await runAsync("Model: switching tools retains completed results") {
         route: { _ in route },
         interfaces: { [] }
     )
-    let model = MacNetworkToolModel(client: fake)
+    let model = ProbeKitModel(client: fake)
     model.selectedTool = .route
     await model.runSelected()
 

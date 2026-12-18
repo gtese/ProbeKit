@@ -1,10 +1,10 @@
-# Mac Network Tool 设计说明
+# ProbeKit 设计说明
 
 日期：2026-12-14
 
 ## 目标
 
-Mac Network Tool 是一个由 Linyiyao 开发的原生 macOS 网络诊断应用。用户可以在一个中英文双语窗口中完成 ICMP Ping、TCP/UDP 端口探测、登录检测、WHOIS、DNS、IP 归属地、网段扫描、Traceroute 和本机网络查看。
+ProbeKit 是一个由 Linyiyao 开发的原生 macOS 网络诊断应用。用户可以在一个中英文双语窗口中完成 ICMP Ping、TCP/UDP 端口探测、登录检测、WHOIS、DNS、IP 归属地、网段扫描、Traceroute 和本机网络查看。
 
 ## 首版范围
 
@@ -92,5 +92,5 @@ UDP 没有握手，因此超时不能证明端口关闭。结果定义：
 
 ## 构建
 
-SwiftPM 构建并由 `script/build_and_run.sh` 生成 `dist/Mac Network Tool.app`，使用 ad-hoc 本地签名。当前环境只有 Command Line Tools，且 Swift Testing 宏插件在该环境不稳定，因此测试使用独立的 `MacNetworkToolTestRunner` 可执行目标；它直接链接 `MacNetworkToolCore` 并返回明确退出码。
+SwiftPM 构建并由 `script/build_and_run.sh` 生成 `dist/ProbeKit.app`，使用 ad-hoc 本地签名。当前环境只有 Command Line Tools，且 Swift Testing 宏插件在该环境不稳定，因此测试使用独立的 `ProbeKitTestRunner` 可执行目标；它直接链接 `ProbeKitCore` 并返回明确退出码。
 

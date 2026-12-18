@@ -1,9 +1,9 @@
 import AppKit
-import MacNetworkToolCore
+import ProbeKitCore
 import SwiftUI
 
 struct HeaderView: View {
-    let model: MacNetworkToolModel
+    let model: ProbeKitModel
 
     var body: some View {
         HStack(spacing: 16) {
@@ -155,7 +155,7 @@ struct HeaderView: View {
         case .dns:
             L10n.t("域名，例如 example.com", "Domain, e.g. example.com")
         case .geoIP:
-            L10n.t("IP（留空查当前公网 IP）", "IP (blank = current public IP)")
+            L10n.t("IP 或域名（留空查当前公网 IP）", "IP or domain (blank = current public IP)")
         case .bandwidth:
             L10n.t("服务端 IP 或域名", "Server IP or domain")
         default:

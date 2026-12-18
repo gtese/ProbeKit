@@ -15,7 +15,7 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 public enum L10n {
-    private static let storageKey = "MacNetworkTool.language"
+    private static let storageKey = "ProbeKit.language"
 
     public static var language: AppLanguage {
         get {

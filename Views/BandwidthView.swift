@@ -1,8 +1,8 @@
-import MacNetworkToolCore
+import ProbeKitCore
 import SwiftUI
 
 struct BandwidthView: View {
-    let model: MacNetworkToolModel
+    let model: ProbeKitModel
 
     private let durations: [Double] = [5, 10, 30]
 

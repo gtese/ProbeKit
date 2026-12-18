@@ -1,6 +1,6 @@
-import MacNetworkToolCore
+import ProbeKitCore
 
 @MainActor
 enum AppServices {
-    static let model = MacNetworkToolModel()
+    static let model = ProbeKitModel()
 }

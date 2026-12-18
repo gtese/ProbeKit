@@ -200,7 +200,7 @@ public struct SocketProbeService: Sendable {
         var outcomes: [UDPAttempt] = []
         let profile = UDPProbeCatalog.profile(for: port)
         let payload = profile?.payload
-            ?? Array("MacNetworkTool UDP probe v2\n".utf8)
+            ?? Array("ProbeKit UDP probe v2\n".utf8)
 
         for endpoint in endpoints {
             outcomes.append(

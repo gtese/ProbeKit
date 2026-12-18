@@ -1,9 +1,9 @@
 import AppKit
-import MacNetworkToolCore
+import ProbeKitCore
 import SwiftUI
 
 struct PortsView: View {
-    let model: MacNetworkToolModel
+    let model: ProbeKitModel
 
     var body: some View {
         ScrollView {

@@ -9,8 +9,8 @@ jobs:
       - checkout
       - restore_cache:
           keys:
-            - mac-network-tool-build-v1-{{ checksum "Package.swift" }}
-            - mac-network-tool-build-v1-
+            - probekit-build-v1-{{ checksum "Package.swift" }}
+            - probekit-build-v1-
       - run:
           name: Show Swift version
           command: swift --version
@@ -26,19 +26,19 @@ jobs:
       - run:
           name: Verify release archive
           command: |
-            artifact="dist/MacNetworkTool-1.1.0-macOS-arm64.zip"
+            artifact="dist/ProbeKit-1.2.0-macOS-arm64.zip"
             test -f "$artifact"
             verify_dir="$(mktemp -d)"
             /usr/bin/ditto -x -k "$artifact" "$verify_dir"
-            /usr/bin/codesign --verify --deep --strict "$verify_dir/Mac Network Tool.app"
-            /usr/bin/plutil -lint "$verify_dir/Mac Network Tool.app/Contents/Info.plist"
+            /usr/bin/codesign --verify --deep --strict "$verify_dir/ProbeKit.app"
+            /usr/bin/plutil -lint "$verify_dir/ProbeKit.app/Contents/Info.plist"
             shasum -a 256 "$artifact"
       - save_cache:
           paths:
             - .build
-          key: mac-network-tool-build-v1-{{ checksum "Package.swift" }}
+          key: probekit-build-v1-{{ checksum "Package.swift" }}
       - store_artifacts:
-          path: dist/MacNetworkTool-1.1.0-macOS-arm64.zip
+          path: dist/ProbeKit-1.2.0-macOS-arm64.zip
           destination: release
 
 workflows:

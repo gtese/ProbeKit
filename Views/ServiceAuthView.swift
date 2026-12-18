@@ -1,8 +1,8 @@
-import MacNetworkToolCore
+import ProbeKitCore
 import SwiftUI
 
 struct ServiceAuthView: View {
-    let model: MacNetworkToolModel
+    let model: ProbeKitModel
 
     private var isAuthenticating: Bool {
         model.isRunning && model.activeTool == .serviceAuth

@@ -17,7 +17,7 @@ public struct PublicIPService: Sendable {
                 }
                 var request = URLRequest(url: url)
                 request.timeoutInterval = 8
-                request.setValue("MacNetworkTool/1.0", forHTTPHeaderField: "User-Agent")
+                request.setValue("ProbeKit/1.2", forHTTPHeaderField: "User-Agent")
                 let (data, response) = try await URLSession.shared.data(for: request)
                 guard let http = response as? HTTPURLResponse,
                       (200..<300).contains(http.statusCode) else {

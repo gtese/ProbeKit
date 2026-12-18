@@ -1,8 +1,8 @@
-import MacNetworkToolCore
+import ProbeKitCore
 import SwiftUI
 
 struct SidebarView: View {
-    let model: MacNetworkToolModel
+    let model: ProbeKitModel
 
     private var selection: Binding<DiagnosticTool?> {
         Binding(
@@ -47,7 +47,7 @@ struct SidebarView: View {
                 .frame(width: 36, height: 36)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Mac Network Tool")
+                    Text("ProbeKit")
                         .font(.system(size: 17, weight: .semibold, design: .rounded))
                     Text(L10n.t("网络诊断工作台", "Network Diagnostics"))
                         .font(.caption)
@@ -85,7 +85,7 @@ struct SidebarView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Linyiyao")
                             .font(.caption.weight(.semibold))
-                        Text(L10n.t("作者 · v1.1.0", "Author · v1.1.0"))
+                        Text(L10n.t("作者 · v1.2.0", "Author · v1.2.0"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

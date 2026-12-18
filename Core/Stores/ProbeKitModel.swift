@@ -8,11 +8,11 @@ public enum PortActivity: Equatable, Sendable {
 
 @MainActor
 @Observable
-public final class MacNetworkToolModel {
+public final class ProbeKitModel {
     public var language: AppLanguage = L10n.language
     public var selectedTool: DiagnosticTool = .ping
-    public var targetHost = "1.1.1.1"
-    public var pingTargetsInput = "1.1.1.1"
+    public var targetHost = "example.com"
+    public var pingTargetsInput = "example.com"
     public var pingCount = 100
     public var pingLimitEnabled = false
     public var pingInterval = 1.0
@@ -34,7 +34,7 @@ public final class MacNetworkToolModel {
     public var dnsMode: DNSLookupMode = .normal
     public var dnsWatchEnabled = false
     public var dnsWatchDuration: DNSWatchDuration = .minutes5
-    public var bandwidthMode: BandwidthMode = .client
+    public var bandwidthMode: BandwidthMode = .server
     public var bandwidthDirection: BandwidthDirection = .upload
     public var bandwidthPort = 5_201
     public var bandwidthDuration = 10.0

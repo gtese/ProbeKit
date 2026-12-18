@@ -1,4 +1,4 @@
-import MacNetworkToolCore
+import ProbeKitCore
 import SwiftUI
 
 struct Text: View {
@@ -226,7 +226,7 @@ extension L10n {
         "正在追踪到 ": "Tracing route to ",
         "逐跳等待响应，通常需要数秒": "Waiting for each hop; this may take several seconds",
         "查看数据包经过的路径": "View the Packet Path",
-        "开始探测后，Mac Network Tool 会显示默认网关以及最多 20 跳的 Traceroute 结果。": "Run a probe to show the default gateway and up to 20 Traceroute hops.",
+        "开始探测后，ProbeKit 会显示默认网关以及最多 20 跳的 Traceroute 结果。": "Run a probe to show the default gateway and up to 20 Traceroute hops.",
         "默认网关": "Default Gateway",
         "本机默认出口": "Default local exit",
         "出口接口": "Exit Interface",
@@ -363,7 +363,7 @@ extension L10n {
         "无法获取公网 IP，请检查网络连接。": "Unable to get public IP. Check your network connection.",
         "无法获取公网 IP，请检查网络连接或稍后重试。": "Unable to get public IP. Check your connection and try again.",
         "请输入有效的域名，例如 example.com。": "Enter a valid domain, e.g. example.com.",
-        "请输入有效的 IPv4 或 IPv6 地址，留空可查询当前公网 IP。": "Enter a valid IPv4 or IPv6 address, or leave empty for your current public IP.",
+        "请输入有效的 IPv4、IPv6 或域名，留空可查询当前公网 IP。": "Enter a valid IPv4, IPv6 or domain, or leave empty for your current public IP.",
         "归属地查询失败。": "Geolocation lookup failed.",
         "请输入至少一个 Ping 目标地址。": "Enter at least one Ping target.",
         "请输入至少一个端口。": "Enter at least one port."

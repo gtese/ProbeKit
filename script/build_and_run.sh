@@ -2,12 +2,12 @@
 set -euo pipefail
 
 MODE="${1:-run}"
-PRODUCT_NAME="MacNetworkTool"
-APP_NAME="Mac Network Tool"
-BUNDLE_ID="com.linyiyao.MacNetworkTool"
+PRODUCT_NAME="ProbeKit"
+APP_NAME="ProbeKit"
+BUNDLE_ID="com.linyiyao.ProbeKit"
 MIN_SYSTEM_VERSION="14.0"
-VERSION="1.1.0"
-BUILD_NUMBER="11"
+VERSION="1.2.0"
+BUILD_NUMBER="12"
 ARCHITECTURE="$(uname -m)"
 
 case "$MODE" in

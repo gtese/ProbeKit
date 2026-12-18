@@ -3,30 +3,30 @@
 import PackageDescription
 
 let package = Package(
-    name: "MacNetworkTool",
+    name: "ProbeKit",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "MacNetworkTool", targets: ["MacNetworkTool"]),
-        .library(name: "MacNetworkToolCore", targets: ["MacNetworkToolCore"]),
-        .executable(name: "MacNetworkToolTestRunner", targets: ["MacNetworkToolTestRunner"])
+        .executable(name: "ProbeKit", targets: ["ProbeKit"]),
+        .library(name: "ProbeKitCore", targets: ["ProbeKitCore"]),
+        .executable(name: "ProbeKitTestRunner", targets: ["ProbeKitTestRunner"])
     ],
     targets: [
         .target(
-            name: "MacNetworkToolCore",
+            name: "ProbeKitCore",
             path: "Core"
         ),
         .executableTarget(
-            name: "MacNetworkTool",
-            dependencies: ["MacNetworkToolCore"],
+            name: "ProbeKit",
+            dependencies: ["ProbeKitCore"],
             path: ".",
             exclude: [".git", ".circleci", ".codex", ".build", "Core", "dist", "docs", "README.md", "script", "Tests"],
             sources: ["App", "Views"],
             linkerSettings: [.linkedFramework("Charts")]
         ),
         .executableTarget(
-            name: "MacNetworkToolTestRunner",
-            dependencies: ["MacNetworkToolCore"],
-            path: "Tests/MacNetworkToolTestRunner"
+            name: "ProbeKitTestRunner",
+            dependencies: ["ProbeKitCore"],
+            path: "Tests/ProbeKitTestRunner"
         )
     ]
 )

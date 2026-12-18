@@ -1,4 +1,4 @@
-# Mac Network Tool
+# ProbeKit
 
 原生 macOS 网络诊断工作台，由 **Linyiyao** 开发维护。所有诊断能力集中在一个界面，支持中文和 English 即时切换。
 
@@ -19,22 +19,22 @@
 ## 界面预览
 
 <p align="center">
-  <img src="docs/images/netprobe-overview.png" alt="Mac Network Tool 多行多目标实时 Ping 界面" width="100%">
+  <img src="docs/images/probekit-overview.png" alt="ProbeKit 多行多目标实时 Ping 界面" width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/images/mac-network-tool-dns.png" alt="Mac Network Tool 域名解析界面，显示 A、MX、NS、TXT 记录与权威直连选项" width="100%">
+  <img src="docs/images/probekit-dns.png" alt="ProbeKit 域名解析界面，显示 A、MX、NS、TXT 记录与权威直连选项" width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/images/mac-network-tool-geoip.png" alt="Mac Network Tool IP 归属地界面，显示 1.1.1.1 的国家、城市、ISP、ASN 和坐标" width="100%">
+  <img src="docs/images/probekit-geoip.png" alt="ProbeKit IP 归属地界面，显示 1.1.1.1 的国家、城市、ISP、ASN 和坐标" width="100%">
 </p>
 
 ## 下载安装
 
-- 最新版本：[GitHub Releases](https://github.com/gtese/netprobe/releases/latest)
-- 当前版本：`1.1.0`，macOS 14 及以上，Apple Silicon（arm64）。
-- 下载 `MacNetworkTool-1.1.0-macOS-arm64.zip`，解压后将 `Mac Network Tool.app` 移到“应用程序”文件夹。
+- 最新版本：[GitHub Releases](https://github.com/gtese/ProbeKit/releases/latest)
+- 当前版本：`1.2.0`，macOS 14 及以上，Apple Silicon（arm64）。
+- 下载 `ProbeKit-1.2.0-macOS-arm64.zip`，解压后将 `ProbeKit.app` 移到“应用程序”文件夹。
 - 当前构建使用 ad-hoc 本地签名，未经过 Apple 公证。首次启动若被拦截，请在 Finder 中右键应用并选择“打开”。
 
 ## 主要说明
@@ -44,6 +44,7 @@
 - 左侧栏底部可即时切换中文 / English，偏好保存在本机。
 - 作者信息显示在应用侧栏和 About/Copyright 元数据中：**Linyiyao**。
 - 项目主页：https://github.com/gtese
+- 默认目标统一为 `example.com`；GeoIP 会自动把域名解析为 IP，避免域名默认值在归属地模块失效。
 
 ### Ping
 
@@ -78,7 +79,7 @@
 
 - 主引擎：`https://ipwho.is/`
 - 自动回退：`https://ipapi.co/`
-- 无需 API Key；留空查询会识别当前公网 IP。
+- 无需 API Key；支持 IPv4、IPv6 或域名自动解析，留空查询会识别当前公网 IP。
 - 显示国家/地区、城市、ISP、组织、ASN、经纬度、时区和数据提供方，可复制摘要。
 - 结果为第三方估算，通常精确到城市或运营商，不代表设备位置；查询目标会发送到上述公共服务。
 
@@ -98,6 +99,7 @@
 ### 带宽测试（iperf 风格）
 
 - App 可作为 **客户端** 或 **服务端**，默认端口 `5201`。
+- 默认以服务端监听模式打开，开箱即可接收另一台设备连接；切换客户端后连接右上角默认 `example.com`（可改为实际服务端 IP）。
 - 客户端支持上传、下载、5/10/30 秒时长和 1–8 条并发 TCP 流。
 - 服务端监听所有 IPv4 接口，持续运行直到手动取消，并逐流显示完成结果。
 - 实时显示 Mbps、累计传输量、活动流、端口和每个流的速率。
@@ -129,8 +131,8 @@
 
 产物：
 
-- App：`dist/Mac Network Tool.app`
-- 压缩包：`dist/MacNetworkTool-1.1.0-macOS-arm64.zip`
+- App：`dist/ProbeKit.app`
+- 压缩包：`dist/ProbeKit-1.2.0-macOS-arm64.zip`
 
 ## 测试与 CI
 
@@ -156,4 +158,4 @@
 **Linyiyao**
 
 - GitHub：https://github.com/gtese
-- 项目仓库：https://github.com/gtese/netprobe
+- 项目仓库：https://github.com/gtese/ProbeKit
